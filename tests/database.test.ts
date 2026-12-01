@@ -31,6 +31,7 @@ test('migrations, report access, database validation and audit', async () => {
     `);
     await db.exec(schemaMigration);
     await db.exec(readFileSync(new URL('../neon/migrations/202611260002_fy2026_catalog.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202611260003_aggregate_csv_import.sql',import.meta.url),'utf8'));
     const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
     assert.deepEqual((await db.query('select definition from public.metric_definitions order by metric_id')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.metrics].sort((a,b) => a.id < b.id ? -1 : 1));
@@ -73,6 +74,22 @@ test('migrations, report access, database validation and audit', async () => {
     const audit = await db.query('select actor from public.change_audit where table_name = $1',['metric_values']);
     assert.equal(audit.rows.length,4);
     assert.ok(audit.rows.every((row: {actor: string}) => row.actor === editor));
+    const importRows = (entries: object[]) => db.query('select public.import_metric_values(2026,1,$1::jsonb) as saved',[JSON.stringify(entries)]);
+    const incoming = (metric_id: string, period: number, value: number, expected_updated_at: string | null = null) =>
+      ({metric_id,period,value,source:'CSV evidence',remarks:'',expected_updated_at});
+    await role(viewer);
+    await assert.rejects(importRows([incoming('programmes',4,0)]), /Editor permission required/);
+    await role(editor);
+    await assert.rejects(importRows([incoming('programmes',4,0),incoming('programmes',4,1)]), /Duplicate metric/);
+    await assert.rejects(importRows([incoming('programmes',4,0),incoming('volunteer_hours',1,3)]), /changed after preview/);
+    assert.equal((await db.query("select * from public.metric_values where metric_id='programmes' and period=4")).rows.length,0);
+    const current = (await db.query<{stamp:string}>("select updated_at::text as stamp from public.metric_values where metric_id='programmes' and period=1")).rows[0];
+    assert.deepEqual((await importRows([incoming('programmes',1,8,current.stamp),incoming('programmes',4,0)])).rows,[{saved:2}]);
+    await assert.rejects(importRows([incoming('programmes',1,8,current.stamp)]), /changed after preview/);
+    assert.deepEqual((await db.query("select period,value::text from public.metric_values where metric_id='programmes' and period in (1,4) order by period")).rows,
+      [{period:1,value:'8'},{period:4,value:'0'}]);
+    await db.exec('reset role');
+    assert.equal((await db.query("select * from public.change_audit where table_name='metric_values'")).rows.length,6);
     await db.exec(`delete from public.user_profiles where user_id = '${editor}'`);
     await role(editor);
     assert.equal((await db.query(read)).rows.length,0);

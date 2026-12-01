@@ -98,8 +98,18 @@ The application catalog is [src/catalog.json](src/catalog.json). The second migr
 - Community Care row 20 is an unlabelled mixed-measure subtotal across outreach and beneficiary series. It is excluded pending clarification. Rows 54 and 64 show the same recyclable quantity in their respective sections.
 - Knowledge Sharing & Advocacy C14:C22 stores Yes/No independently of reach and touchpoints. The workbook contained no verified reporting figures in the mapped inputs. Guidance, examples, numbering and cached formula zeroes are excluded from data. Use blank values with remarks in ESGHub. Confirm formal Excel submission conventions with HQ.
 
+## Import verified aggregate figures
+
+Apply [202611260003_aggregate_csv_import.sql](neon/migrations/202611260003_aggregate_csv_import.sql) once in Neon SQL Editor after the first two migrations, then refresh the Data API schema cache. Deploy the updated app using the existing Neon URLs.
+
+1. Sign in as an editor. Use **Overview** for all editable metrics, or choose a reporting tab for a smaller template. Select a month for that month's template or **Full year** for all months.
+2. Click **Import data → Download CSV template**. Open it in Excel, fill in the verified values and their sources, and save as **CSV UTF-8 (Comma delimited)**. Keep the headers and metric IDs. Use a decimal point for weights and hours, a whole number for counts, and Yes or No for channel flags. Leave unknown values blank and enter zero only when confirmed.
+3. Upload the CSV and review the saved and incoming values. Fix any validation errors in the file before saving. Blank values are skipped, unchanged entries are skipped, and replacements require an individual checkbox. Click **Save import** to save the selection together. If a record changed after preview, reload and review the file again.
+
+The CSV import accepts numeric and Yes/No metric fields. Annual narratives, original XLSX templates and member-level exports use separate workflows.
+
 ## Future data sources
 
 - Confirm centre IDs, reporting boundaries and how any distinct counts will be calculated. The database currently uses a single `community_care` scope.
 - Obtain approved aggregate extracts and confirm programme completion, reporting dates, deduplication and the definition of each measure. Verify which volunteers fall outside VMS coverage. Confirm how to measure publicity reach separately from participation or beneficiary figures.
-- Review authorised sample exports and actual schemas before connecting any source system. Stable metric IDs, year/scope/period keys and provenance support later integrations. Aggregate upload, source-system adapters and original XLSX export belong to later phases.
+- Review authorised sample exports and actual schemas before connecting any source system. Stable metric IDs, year/scope/period keys and provenance support later integrations. Source-system adapters and original XLSX export belong to later phases.

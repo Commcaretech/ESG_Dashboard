@@ -1,6 +1,8 @@
 import {useEffect, useMemo, useState, type FormEvent} from 'react';
 import type {ReportingClient} from './neon';
 import {Brand} from './Brand';
+import {ImportDialog, downloadCsv} from './ImportDialog';
+import type {Entry} from './importCsv';
 import catalog from './catalog.json';
 import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
@@ -44,6 +46,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
   const [edit, setEdit] = useState<Edit>();
+  const [importOpen, setImportOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [metricSearch, setMetricSearch] = useState('');
   const report = useMemo(() => createReport(metrics, data?.values ?? []), [data]);
@@ -105,13 +108,17 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           'Annual',record.slot,value,'',value === null ? 'Blank' : 'Reported',null,null,definition.cells[record.slot-1][i],record.source,record.remarks]);
       });
     }
-    const blob = new Blob([csv(rows)], {type: 'text/csv;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'ESGHub-FY' + year + '-' + periodLabel.replaceAll(' ','-') + '.csv';
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url),1000);
+    downloadCsv(csv(rows),'ESGHub-FY' + year + '-' + periodLabel.replaceAll(' ','-') + '.csv');
+  }
+
+  async function saveImport(entries: Entry[]) {
+    const {data, error} = await client.rpc('import_metric_values', {report_year:year, version:catalog.version, entries});
+    if (error?.code === '40001' || error?.code === '23505') throw new Error('A saved entry changed during review. Close this window, reload the report and preview the file again.');
+    if (error) throw new Error('Import could not be saved. Confirm your editor access and that the CSV import migration is installed.');
+    setImportOpen(false);
+    setData(undefined);
+    setNotice(data + (data === 1 ? ' entry imported.' : ' entries imported.'));
+    setAttempt(n => n+1);
   }
 
   async function save(target: Edit, body: Record<string, unknown>, previous?: Provenance) {
@@ -151,7 +158,10 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           <div><p className="eyebrow">FY{year} · Consolidated Community Care</p>
             <h1>{page === 'Overview' ? 'Reporting overview' : page}</h1>
             <p className="muted">{page === 'Overview' ? 'Review available ESG figures and identify gaps in the FY report.' : 'Review workbook fields and their supporting sources.'}</p></div>
-          <button disabled={!ready} onClick={exportReport}>Export CSV</button>
+          <div className="report-actions">
+            {editor && <button className="primary" disabled={!ready} onClick={() => setImportOpen(true)}>Import data</button>}
+            <button disabled={!ready} onClick={exportReport}>Export CSV</button>
+          </div>
         </section>
         <div className="toolbar">
           <label>Financial year<select value={year} onChange={event => {setYear(+event.target.value);setError(false);setNotice('');}}>
@@ -237,6 +247,8 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     </div>
     {edit && <Editor target={edit} close={() => setEdit(undefined)} save={save}
       previous={'metric' in edit ? report.values.get(key(edit.metric.id,edit.period)) : narrativeIndex.get(key(edit.definition.id,edit.slot))}/>}
+    {importOpen && editor && <ImportDialog metrics={metrics} templateMetrics={visible.length ? visible : metrics}
+      year={year} period={period} scope={catalog.scope} saved={report.values} close={() => setImportOpen(false)} save={saveImport}/>}
   </>;
 }
 

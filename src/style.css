@@ -12,3 +12,10 @@ main{width:100%;max-width:1540px;margin:0 auto;padding:clamp(1rem,3vw,2.6rem)}.r
 @media(max-width:750px){.layout{display:block}nav{display:flex;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:.4rem .65rem;gap:.25rem}nav button{width:auto;flex:none;white-space:nowrap}.report-intro{align-items:start;flex-wrap:wrap}.role{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{padding:.8rem}.toolbar label{min-width:0;flex:1}.toolbar .link{flex-basis:100%}}
 @media print{.site-header,nav,.toolbar,button,.search{display:none}.layout{display:block}main{padding:0}.card{break-inside:avoid;box-shadow:none}body{background:white}}
 
+.report-actions,.import-controls{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem}
+.import-dialog{width:min(94vw,920px)}
+.import-dialog>p,.import-controls,.import-dialog .dialog-actions{margin-top:.85rem}
+.import-preview{max-height:46vh}
+.import-preview td:nth-child(4){width:auto}
+.import-replace{display:flex;align-items:center;gap:.45rem;min-width:150px}
+.import-replace input{width:auto}
