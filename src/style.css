@@ -49,6 +49,13 @@
 
 * { box-sizing: border-box }
 body { margin: 0 }
+/* Safety net only: page-level horizontal scroll is never the right
+   overflow — wide tables scroll inside .table-wrap instead. The
+   min-width fixes below are the real fix; this just stops any one
+   wide element from pushing buttons off-screen. `clip` (unlike
+   `hidden`) creates no scroll container, so sticky elements keep
+   working. */
+html, body { overflow-x: clip }
 h1, h2, p { margin: 0 }
 h1 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -.03em; margin: .26rem 0 var(--space-2) }
 h2 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -.01em }
@@ -148,7 +155,23 @@ small { font-size: .875rem }
 .site-header button { background: transparent; border-color: #85a79a; color: var(--surface); white-space: nowrap }
 .site-header button:hover { background: #24584a }
 .layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: calc(100vh - 74px) }
-nav { background: var(--surface); border-right: 1px solid var(--line); padding: 1.35rem .8rem }
+nav {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 1.35rem .8rem;
+  /* Sticky navigation: stays visible while the main column scrolls.
+     `align-self: start` + a viewport height give the sticky position
+     room to move (a stretched grid item would never move), and the
+     nav scrolls internally if its own content is taller than the
+     viewport. `min-width: 0` keeps it inside its grid track. */
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  align-self: start;
+}
 nav button {
   display: flex;
   align-items: center;
@@ -164,8 +187,12 @@ nav button {
   white-space: nowrap;
 }
 nav .selected { background: var(--surface-tint); color: var(--green-deep) }
-main { width: 100%; max-width: 1540px; margin: 0 auto; padding: clamp(1rem, 3vw, 2.6rem) }
-.report-intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem }
+/* `min-width: 0` is the overflow fix for the content column: grid
+   items default to min-width auto, so a wide table could force this
+   column past the viewport and push the header buttons off-screen.
+   With 0 the column shrinks and wide tables scroll in .table-wrap. */
+main { width: 100%; max-width: 1540px; margin: 0 auto; padding: clamp(1rem, 3vw, 2.6rem); min-width: 0 }
+.report-intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap }
 .report-intro > div:first-child { min-width: 0 }
 .report-intro button { flex: none }
 .eyebrow { font-size: .875rem; font-weight: 700; color: var(--green) }
@@ -238,7 +265,7 @@ progress::-moz-progress-bar { background: var(--green-bright); border-radius: 10
   padding: .75rem .95rem;
   margin: .85rem 0;
 }
-.table-wrap { overflow: auto; margin-top: .7rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.table-wrap { overflow: auto; margin-top: .7rem; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0 }
 .table-wrap table { min-width: 620px }
 table { width: 100%; border-collapse: collapse; font-size: .9rem }
 th, td { text-align: left; padding: .68rem .55rem; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: break-word }
@@ -254,10 +281,12 @@ tbody th small { display: block; font-weight: 400; color: var(--muted); margin-t
 .section-card tbody td:nth-child(3) { white-space: nowrap }
 td small, th small { display: block; font-weight: 400 }
 td.number, th.number { text-align: right; font-variant-numeric: tabular-nums }
-td.number { width: 11%; min-width: 7rem; font-weight: 650 }
+td.number { width: 11%; min-width: 4.5rem; font-weight: 650 }
 tr.row-calculated { background: var(--surface-warm) }
 tr.row-calculated td.number { color: var(--muted) }
-.action-hint { color: var(--faint); font-size: .85rem; white-space: nowrap }
+/* Allowed to wrap: as a nowrap cell it forced the Action column
+   (and the table) wider than the viewport on the widest pages. */
+.action-hint { color: var(--faint); font-size: .85rem }
 .record { border-top: 1px solid var(--line); padding: .75rem 0 }
 .record:first-of-type { margin-top: .6rem }
 .record summary { font-weight: 650; color: #24594a; line-height: 1.4; overflow-wrap: break-word }
@@ -302,10 +331,13 @@ dialog::backdrop { background: #0e3029aa }
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) {
   .overview-grid { grid-template-columns: 1fr }
+  .table-wrap table { min-width: 560px }
 }
 @media (max-width: 750px) {
   .layout { display: block }
-  nav { display: flex; overflow: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: .4rem .65rem; gap: .25rem }
+  /* Horizontal nav strip on small screens: sticky + full viewport
+     height do not apply here. */
+  nav { display: flex; overflow: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: .4rem .65rem; gap: .25rem; position: static; height: auto }
   nav button { width: auto; flex: none; white-space: nowrap }
   .report-intro { align-items: start; flex-wrap: wrap }
   .report-actions { flex-wrap: wrap }
@@ -326,8 +358,10 @@ dialog::backdrop { background: #0e3029aa }
 }
 
 /* ---------- Import dialog ---------- */
-.report-actions, .import-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem }
-.report-actions { flex-wrap: nowrap }
+/* Header actions wrap under the title on narrower widths instead of
+   being pushed off-screen (the old `flex-wrap: nowrap` override here
+   was one of the overflow drivers). */
+.report-actions, .import-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; min-width: 0 }
 .import-dialog { width: min(94vw, 920px) }
 .import-dialog > p, .import-controls, .import-dialog .dialog-actions { margin-top: .85rem }
 .import-preview { max-height: 46vh }
