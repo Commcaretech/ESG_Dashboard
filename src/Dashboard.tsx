@@ -4,6 +4,7 @@ import {Brand} from './Brand';
 import {ImportDialog, downloadCsv} from './ImportDialog';
 import type {Entry} from './importCsv';
 import catalog from './catalog.json';
+import {displayLabel} from './displayLabel';
 import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
 const metrics: Metric[] = catalog.metrics;
@@ -13,6 +14,15 @@ const overviewIds = ['programmes', 'outreach', 'beneficiary_attendance', 'benefi
 const overviewLabels: Record<string, string> = {
   beneficiary_attendance: 'Beneficiaries supported (headcount)',
   beneficiary_people: 'Beneficiaries supported (monthly people counts)',
+};
+// One line per section, so staff can tell the sections apart at a glance.
+const sectionSubtitles: Record<string, string> = {
+  'Community Care': 'Monthly programme and beneficiary figures, with gender and age breakdowns.',
+  Volunteers: 'Volunteer headcount, hours and training. The active-volunteer figure is a December snapshot.',
+  'Knowledge Sharing & Advocacy': 'Programmes, people reached and the channels used.',
+  'Collaborative Programmes': 'Programmes delivered jointly with partners.',
+  'Stakeholder Engagement': 'Annual lists of the groups Tzu Chi engages with, and how.',
+  Partnerships: 'Partner organisations, new partners and partners at risk.',
 };
 type Year = {year: number; catalog_version: number};
 type Report = {year: number; values: MetricValue[]; narratives: Narrative[]};
@@ -149,15 +159,15 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     <header className="site-header"><Brand/><div className="header-actions"><span className="role">HQ {editor ? 'editor' : 'viewer'}</span><button onClick={signOut}>Sign out</button></div></header>
     <div className="layout">
       <nav aria-label="Reporting sections">
-        {['Overview',...catalog.sections].map((section,i) =>
+        {['Overview',...catalog.sections].map(section =>
           <button key={section} className={page === section ? 'selected' : ''} aria-current={page === section ? 'page' : undefined}
-            onClick={() => navigate(section)}><span aria-hidden="true">{['▦','◈','◇','◉','▥','◌','▤'][i]}</span>{section}</button>)}
+            onClick={() => navigate(section)}>{section}</button>)}
       </nav>
       <main id="report">
         <section className="report-intro">
           <div><p className="eyebrow">FY{year} · Consolidated Community Care</p>
             <h1>{page === 'Overview' ? 'Reporting overview' : page}</h1>
-            <p className="muted">{page === 'Overview' ? 'Review available ESG figures and identify gaps in the FY report.' : 'Review workbook fields and their supporting sources.'}</p></div>
+            <p className="muted">{page === 'Overview' ? 'Review available ESG figures and identify gaps in the FY report.' : sectionSubtitles[page] ?? 'Review workbook fields and their supporting sources.'}</p></div>
           <div className="report-actions">
             {editor && <button className="primary" disabled={!ready} onClick={() => setImportOpen(true)}>Import data</button>}
             <button disabled={!ready} onClick={exportReport}>Export CSV</button>
@@ -170,12 +180,12 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           <label>Period<select value={period} onChange={event => setPeriod(+event.target.value)}>
             <option value={0}>Full year</option>{months.map((month,i) => <option key={month} value={i+1}>{month}</option>)}
           </select></label>
-          <button className="link" onClick={() => {setData(undefined);setError(false);setAttempt(n => n+1);}}>Reload report</button>
+          <button className="ghost" onClick={() => {setData(undefined);setError(false);setAttempt(n => n+1);}}>Reload report</button>
         </div>
         {notice && <p className="notice" role="status">{notice}</p>}
         {error ? <p className="notice" role="alert">The report could not be loaded. Check your connection or try reloading.</p>
           : years && !canLoad ? <p className="notice">This financial year has no accessible reporting catalog.</p>
-          : !ready ? <p role="status">Loading your report…</p>
+          : !ready ? <div className="empty-state" role="status"><p>Loading your report…</p></div>
           : page === 'Overview' ? <>
             <div className="kpis">{overviewIds.map(id => {
               const metric = metrics.find(m => m.id === id)!;
@@ -186,6 +196,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
             <div className="overview-grid">
               <Chart values={allMonths.map(month => report.result('programmes',month).value)} selected={period}/>
               <section className="card"><h2>Numeric reporting coverage</h2><p className="muted">Available inputs for {periodLabel.toLowerCase()}. Confirmed zero counts as available.</p>
+                <p className="muted coverage-hint">Coverage counts recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure. Start with Community Care: import verified monthly figures, or choose a month above to enter them one at a time.</p>
                 {catalog.sections.map(section => {
                   const stats = (bySection.get(section) ?? []).filter(m => !m.depends && m.type !== 'flag').map(m => report.result(m.id,period));
                   const known = stats.reduce((n,s) => n+s.known,0);
@@ -200,12 +211,12 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           </> : <>
             {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses December. Gender and age counts sum the months.</p>}
             {page === 'Community Care' && <p className="notice">FY “Number of people” figures sum monthly counts. Keep outreach, beneficiary headcount and monthly people counts separate.</p>}
-            {editor && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="muted">Select a month to enter monthly figures. Annual fields can be edited here.</p>}
-            {visible.length > 0 && <label className="search">Find a metric<input type="search" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
-            {visible.length > 0 && !filtered.length && <p>No metrics match your search.</p>}
+            {editor && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
+            {visible.length > 0 && <label className="search">Find a metric<input type="search" placeholder="Search metrics by name or group…" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
+            {visible.length > 0 && !filtered.length && <div className="empty-state" role="status"><p>No metrics match your search.</p><p className="muted">Try a different word, or clear the search to see every metric in this section.</p></div>}
             {[...new Set(filtered.map(m => m.group))].map(group => <section className="card section-card" key={group}>
-              <h2>{group}</h2><div className="table-wrap"><table><thead><tr>
-                <th>Workbook field</th><th>Value</th><th>Coverage</th><th>Source and remarks</th>{editor && <th>Action</th>}
+              <h2>{displayLabel(group)}</h2><div className="table-wrap"><table><thead><tr>
+                <th>Workbook field</th><th className="number">Value</th><th title="Recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure">Coverage</th><th>Source and remarks</th>{editor && <th>Action</th>}
               </tr></thead><tbody>{filtered.filter(m => m.group === group).map(m => {
                 const stat = report.result(m.id,period);
                 const p = m.rule === 'annual' ? 0 : period || (m.rule === 'december' ? 12 : 0);
@@ -215,13 +226,14 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                     const row = report.values.get(key(m.id,month));
                     return row ? [{month,row}] : [];
                   }) : [];
-                return <tr key={m.id}><th scope="row">{m.label}<small>{m.unit} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'december' && !period ? ' · December snapshot' : ''}</small></th>
+                return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label)}<small>{m.unit} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'december' && !period ? ' · December snapshot' : ''}</small></th>
                   <td className="number">{display(m,stat.value)}</td><td>{coverage(stat)}</td>
                   <td>{m.depends ? 'Calculated from workbook inputs' : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>
                     : <>{input?.source || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>
-                  {editor && <td>{!m.depends && (period > 0 || m.rule === 'annual') &&
-                    <button aria-label={'Edit ' + m.label} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>}</td>}
+                  {editor && <td>{!m.depends && (period > 0 || m.rule === 'annual')
+                    ? <button aria-label={'Edit ' + displayLabel(m.label)} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>
+                    : !m.depends && !period && <span className="action-hint">Select a month above</span>}</td>}
                 </tr>;
               })}</tbody></table></div>
             </section>)}
@@ -230,8 +242,12 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                 const records = data?.narratives.filter(r => r.record_type === definition.id && (r.fields.some(v => v !== null) || r.source || r.remarks)) ?? [];
                 const emptySlot = Array.from({length:definition.limit},(_,i) => i+1).find(slot => !records.some(r => r.slot === slot));
                 return <details className="record" key={definition.id}>
-                  <summary>{definition.label}<small>{records.length ? records.length + (records.length === 1 ? ' entry' : ' entries') : 'Blank'}</small></summary>
+                  <summary>{displayLabel(definition.label)}{records.length
+                    ? <span className="badge badge--reported">{records.length + (records.length === 1 ? ' entry' : ' entries')}</span>
+                    : <span className="badge badge--blank">Blank</span>}</summary>
                   <p className="muted">{definition.section} · {definition.range}</p>
+                  {!records.length && <div className="empty-state"><p>No entries yet.</p>
+                    <p className="muted">This record asks for: {definition.fields.map(field => field.replaceAll('\n', ' ')).join(' · ')}</p></div>}
                   {records.map(row => <div className="record-entry" key={row.slot}>
                     <dl>{definition.fields.map((label,i) => <div key={label}><dt>{label}</dt><dd>{row.fields[i] ?? definition.fixed_context?.[row.slot]?.[i] ?? '—'}</dd></div>)}
                       <div><dt>Source</dt><dd>{row.source || '—'}</dd></div>
@@ -259,7 +275,16 @@ function status(stat: Result) {
   return stat.known === 0 ? 'Blank' : stat.known < stat.expected ? 'Partial' : stat.value === null ? 'Undefined' : 'Reported';
 }
 function coverage(stat: Result) {
-  return status(stat) + ' · ' + stat.known + '/' + stat.expected;
+  const label = status(stat);
+  const tone = label === 'Blank' ? 'blank' : label === 'Partial' ? 'partial'
+    : label === 'Reported' ? 'reported' : 'review';
+  // "Undefined" means the expected inputs are there but the value cannot
+  // be computed (e.g. a percentage with no denominator yet).
+  const text = label === 'Undefined' ? 'Needs review' : label;
+  return <>
+    <span className={'badge badge--' + tone} title={stat.known + ' of ' + stat.expected + ' expected inputs recorded'}>{text}</span>
+    <span className="coverage-count">{stat.known}/{stat.expected}</span>
+  </>;
 }
 function Chart({values,selected}: {values: (number | null)[];selected:number}) {
   const maximum = Math.max(1,...values.map(value => value ?? 0));
@@ -307,7 +332,7 @@ function Editor({target, previous, close, save}: {target: Edit; previous?: Metri
   }
   return <dialog ref={node => {if (node && !node.open) node.showModal();}} aria-labelledby="edit-title"
     onCancel={event => {event.preventDefault(); if (!busy) close();}}>
-    <h2 id="edit-title">{m?.label ?? def?.label}</h2>
+    <h2 id="edit-title">{displayLabel(m?.label ?? def?.label ?? '')}</h2>
     <p className="muted">{'metric' in target ? (target.period ? months[target.period-1] : 'Annual') + ' · ' + m?.unit : 'Annual reporting record'} · {m ? reference(m,'period' in target ? target.period : 0) : def?.range}</p>
     <form onSubmit={submit}>
       {m && (m.type === 'flag' ? <label>Used? (Yes/No)<select name="value" defaultValue={metricValue ?? ''}><option value="">Blank</option><option value={1}>Yes</option><option value={0}>No</option></select></label>
