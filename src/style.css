@@ -155,6 +155,17 @@ small { font-size: .875rem }
 .site-header button { background: transparent; border-color: #85a79a; color: var(--surface); white-space: nowrap }
 .site-header button:hover { background: #24584a }
 .layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: calc(100vh - 74px) }
+/* Collapsed sidebar (desktop only — the ≤750px horizontal strip below
+   is untouched): a narrow icon rail so wide tables get the room. */
+@media (min-width: 751px) {
+  .layout--nav-collapsed { grid-template-columns: 64px minmax(0, 1fr) }
+  .nav--collapsed { padding: .85rem .5rem }
+  .nav--collapsed .nav-head { justify-content: center; padding: 0 0 .6rem }
+  .nav--collapsed .nav-title,
+  .nav--collapsed .nav-label,
+  .nav--collapsed .nav-count { display: none }
+  .nav--collapsed button { justify-content: center; padding: .65rem .5rem }
+}
 nav {
   background: var(--surface);
   border-right: 1px solid var(--line);
@@ -179,14 +190,47 @@ nav button {
   gap: .55rem;
   width: 100%;
   border: 0;
+  border-radius: var(--radius);
   margin: .2rem 0;
   background: transparent;
   font-size: .95rem;
   line-height: 1.25;
   padding: .65rem .75rem;
   white-space: nowrap;
+  position: relative;
 }
+nav button:hover { background: var(--surface-soft) }
 nav .selected { background: var(--surface-tint); color: var(--green-deep) }
+/* Left accent bar marks the current page, in addition to the tint. */
+nav .selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: .55rem;
+  bottom: .55rem;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--green);
+}
+.nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: 0 .25rem .6rem;
+  margin-bottom: .4rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.nav-title { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint) }
+.nav-toggle { width: auto; flex: none; min-height: 0; padding: .4rem; border-radius: var(--radius-sm) }
+.nav-toggle svg { display: block; width: 18px; height: 18px }
+.nav-icon { display: grid; place-items: center; flex: none; width: 18px; height: 18px; color: var(--muted) }
+.nav-icon svg { width: 18px; height: 18px }
+nav button.selected .nav-icon { color: var(--green-deep) }
+/* Long labels ellipsize instead of overflowing the nav or wrapping. */
+.nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.nav-count { flex: none; font-size: .8rem; font-weight: 650; color: var(--muted) }
+nav button.selected .nav-count { color: var(--green-deep) }
 /* `min-width: 0` is the overflow fix for the content column: grid
    items default to min-width auto, so a wide table could force this
    column past the viewport and push the header buttons off-screen.
@@ -338,6 +382,7 @@ dialog::backdrop { background: #0e3029aa }
   /* Horizontal nav strip on small screens: sticky + full viewport
      height do not apply here. */
   nav { display: flex; overflow: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: .4rem .65rem; gap: .25rem; position: static; height: auto }
+  nav .nav-head { display: none }
   nav button { width: auto; flex: none; white-space: nowrap }
   .report-intro { align-items: start; flex-wrap: wrap }
   .report-actions { flex-wrap: wrap }

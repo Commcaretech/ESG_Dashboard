@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type FormEvent} from 'react';
+import {useEffect, useMemo, useState, type FormEvent, type ReactElement} from 'react';
 import type {ReportingClient} from './neon';
 import {Brand} from './Brand';
 import {ImportDialog, downloadCsv} from './ImportDialog';
@@ -23,6 +23,17 @@ const sectionSubtitles: Record<string, string> = {
   'Collaborative Programmes': 'Programmes delivered jointly with partners.',
   'Stakeholder Engagement': 'Annual lists of the groups Tzu Chi engages with, and how.',
   Partnerships: 'Partner organisations, new partners and partners at risk.',
+};
+// One small line icon per nav item (stroke, currentColor) — no emoji,
+// no external assets.
+const sectionIcons: Record<string, ReactElement> = {
+  Overview: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></>,
+  'Community Care': <path d="M12 20.5C7 16.5 3.5 13.3 3.5 9.6 3.5 7 5.5 5 8 5c1.6 0 3.1.8 4 2.1C12.9 5.8 14.4 5 16 5c2.5 0 4.5 2 4.5 4.6 0 3.7-3.5 6.9-8.5 10.9Z"/>,
+  Volunteers: <><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.7c2.8-.3 4.7 1.4 5.2 3.9"/></>,
+  'Knowledge Sharing & Advocacy': <><path d="M4 10v4h2.5L11 17.5v-11L6.5 10H4Z"/><path d="M14.5 9.5a4 4 0 0 1 0 5"/><path d="M17.2 7a7.5 7.5 0 0 1 0 10"/></>,
+  'Collaborative Programmes': <><path d="M10 14a4.5 4.5 0 0 0 6.4.4l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.5 1.5"/><path d="M14 10a4.5 4.5 0 0 0-6.4-.4l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5"/></>,
+  'Stakeholder Engagement': <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9.5L4 19.5V6.5Z"/>,
+  Partnerships: <><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></>,
 };
 type Year = {year: number; catalog_version: number};
 type Report = {year: number; values: MetricValue[]; narratives: Narrative[]};
@@ -67,6 +78,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   const [error, setError] = useState(false);
   const [edit, setEdit] = useState<Edit>();
   const [importOpen, setImportOpen] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
   const [notice, setNotice] = useState('');
   const [metricSearch, setMetricSearch] = useState('');
   const report = useMemo(() => createReport(metrics, data?.values ?? []), [data]);
@@ -98,6 +110,11 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     setPage(next);
     setMetricSearch('');
     setNotice('');
+  }
+  // Same recorded-vs-expected count the Overview shows, for one section.
+  function sectionCoverage(section: string) {
+    const stats = (bySection.get(section) ?? []).filter(m => !m.depends && m.type !== 'flag').map(m => report.result(m.id, period));
+    return {known: stats.reduce((n, s) => n + s.known, 0), expected: stats.reduce((n, s) => n + s.expected, 0)};
   }
   function exportReport() {
     const rows: (string | number | null)[][] = [[
@@ -167,11 +184,32 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   const ready = data?.year === year && !error;
   return <>
     <header className="site-header"><Brand/><div className="header-actions"><span className="role">HQ {editor ? 'editor' : 'viewer'}</span><button onClick={signOut}>Sign out</button></div></header>
-    <div className="layout">
-      <nav aria-label="Reporting sections">
-        {['Overview',...catalog.sections].map(section =>
-          <button key={section} className={page === section ? 'selected' : ''} aria-current={page === section ? 'page' : undefined}
-            onClick={() => navigate(section)}>{section}</button>)}
+    <div className={'layout' + (navCollapsed ? ' layout--nav-collapsed' : '')}>
+      <nav aria-label="Reporting sections" className={navCollapsed ? 'nav--collapsed' : undefined}>
+        <div className="nav-head">
+          <span className="nav-title">Sections</span>
+          <button type="button" className="nav-toggle" aria-expanded={!navCollapsed}
+            aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => setNavCollapsed(value => !value)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {navCollapsed ? <path d="m10 6 6 6-6 6"/> : <path d="m14 6-6 6 6 6"/>}
+            </svg>
+          </button>
+        </div>
+        {['Overview', ...catalog.sections].map(section => {
+          // Overview gets no count; sections with no numeric inputs
+          // (Stakeholder Engagement, Partnerships) have expected 0.
+          const {known, expected} = section === 'Overview' ? {known: 0, expected: 0} : sectionCoverage(section);
+          const showCoverage = ready && section !== 'Overview' && expected > 0;
+          return <button key={section} className={page === section ? 'selected' : ''} aria-current={page === section ? 'page' : undefined}
+            title={section} aria-label={showCoverage ? `${section}, ${known} of ${expected} inputs recorded` : section}
+            onClick={() => navigate(section)}>
+            <span className="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{sectionIcons[section]}</svg></span>
+            <span className="nav-label">{section}</span>
+            {showCoverage && <span className="nav-count" aria-hidden="true">{known} / {expected}</span>}
+          </button>;
+        })}
       </nav>
       <main id="report">
         <section className="report-intro">
@@ -208,9 +246,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
               <section className="card"><h2>Numeric reporting coverage</h2><p className="muted">Available inputs for {periodLabel.toLowerCase()}. Confirmed zero counts as available.</p>
                 <p className="muted coverage-hint">Coverage counts recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure. Start with Community Care: import verified monthly figures, or choose a month above to enter them one at a time.</p>
                 {catalog.sections.map(section => {
-                  const stats = (bySection.get(section) ?? []).filter(m => !m.depends && m.type !== 'flag').map(m => report.result(m.id,period));
-                  const known = stats.reduce((n,s) => n+s.known,0);
-                  const expected = stats.reduce((n,s) => n+s.expected,0);
+                  const {known, expected} = sectionCoverage(section);
                   return <div className="coverage" key={section}>
                     <div><button className="link" onClick={() => navigate(section)}>{section}</button><small>{expected ? known + ' / ' + expected : 'Annual records'}</small></div>
                     {expected > 0 && <progress aria-label={section + ' numeric coverage'} value={known} max={expected}/>}
