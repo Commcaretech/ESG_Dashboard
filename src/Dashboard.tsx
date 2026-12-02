@@ -47,6 +47,16 @@ async function loadReport(client: ReportingClient, year: number): Promise<Report
   return {year, values, narratives};
 }
 
+// Surface the real backend error (code + message) in save failures, so HQ
+// staff — and anyone diagnosing a failed save — can see why it failed
+// instead of a generic message. Returns '' when no details are present.
+function errorDetail(error: {code?: unknown; message?: unknown} | null | undefined) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const detail = [code, message].filter(Boolean).join(': ');
+  return detail ? ` (${detail})` : '';
+}
+
 export function Dashboard({client, editor, signOut}: {client: ReportingClient; editor: boolean; signOut: () => void}) {
   const [page, setPage] = useState('Overview');
   const [year, setYear] = useState(2026);
@@ -124,7 +134,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   async function saveImport(entries: Entry[]) {
     const {data, error} = await client.rpc('import_metric_values', {report_year:year, version:catalog.version, entries});
     if (error?.code === '40001' || error?.code === '23505') throw new Error('A saved entry changed during review. Close this window, reload the report and preview the file again.');
-    if (error) throw new Error('Import could not be saved. Confirm your editor access and that the CSV import migration is installed.');
+    if (error) throw new Error(`Import could not be saved${errorDetail(error)}. Confirm your editor access and that the CSV import migration is installed.`);
     setImportOpen(false);
     setData(undefined);
     setNotice(data + (data === 1 ? ' entry imported.' : ' entries imported.'));
@@ -147,7 +157,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     if (response.error?.code === '23505' || (!response.error && !response.data)) {
       throw new Error('Another editor changed this entry. Close the form, reload the report and review the latest entry.');
     }
-    if (response.error) throw new Error('The entry could not be saved. Check your access and the field values.');
+    if (response.error) throw new Error(`The entry could not be saved${errorDetail(response.error)}. Check your access and the field values.`);
     setEdit(undefined);
     setData(undefined);
     setNotice('Entry saved.');
