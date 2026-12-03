@@ -123,6 +123,7 @@ small { font-size: .875rem }
 .badge--partial { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-line) }
 .badge--reported { background: var(--surface-tint); color: var(--green-deep); border-color: #b5d8c6 }
 .badge--review { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-line) }
+.badge--centre { background: #eef2ef; color: #41544c; border-color: #d5e0da }
 .coverage-count { margin-left: .45rem; white-space: nowrap }
 
 /* ---------- Header + layout ---------- */
