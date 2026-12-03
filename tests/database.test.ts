@@ -32,6 +32,7 @@ test('migrations, report access, database validation and audit', async () => {
     await db.exec(schemaMigration);
     await db.exec(readFileSync(new URL('../neon/migrations/202611260002_fy2026_catalog.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202611260003_aggregate_csv_import.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612030002_distinct_participants.sql',import.meta.url),'utf8'));
     const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
     assert.deepEqual((await db.query('select definition from public.metric_definitions order by metric_id')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.metrics].sort((a,b) => a.id < b.id ? -1 : 1));

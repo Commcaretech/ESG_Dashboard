@@ -52,3 +52,18 @@ test('preview rejects invalid periods, counts, derived inputs, wrong FY and dupl
   assert.equal(result.errors.length,6);
   assert.equal(result.rows.length,1);
 });
+
+test('annual unique-participant figures import once for the year, not per month', () => {
+  const result = preview([
+    ['beneficiary_people_distinct',2026,'Annual',scope,2800,'CaritaHub',''],
+    ['beneficiary_people_distinct_female',2026,0,scope,2000,'CaritaHub',''],
+    ['beneficiary_people_distinct_male',2026,0,scope,800,'CaritaHub',''],
+  ]);
+  assert.deepEqual(result.errors,[]);
+  assert.deepEqual(result.rows.map(row => [row.entry.metric_id,row.entry.period,row.entry.value]),
+    [['beneficiary_people_distinct',0,2800],['beneficiary_people_distinct_female',0,2000],['beneficiary_people_distinct_male',0,800]]);
+  const monthly = preview([['beneficiary_people_distinct',2026,1,scope,2800,'CaritaHub','']]);
+  assert.equal(monthly.errors.length,1);
+  assert.match(monthly.errors[0],/Annual for annual fields/);
+  assert.equal(monthly.rows.length,0);
+});

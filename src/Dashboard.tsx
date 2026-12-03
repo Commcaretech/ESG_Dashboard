@@ -11,16 +11,17 @@ import {allMonths, createReport, csv, display, hasChartData, key, months, type M
 const metrics: Metric[] = catalog.metrics;
 const definitions: RecordDefinition[] = catalog.records;
 const bySection = new Map(catalog.sections.map(section => [section, metrics.filter(metric => metric.section === section)]));
-const overviewIds = ['programmes', 'outreach', 'beneficiary_attendance', 'beneficiary_people', 'active_volunteers', 'volunteer_hours'];
+const overviewIds = ['programmes', 'outreach', 'beneficiary_attendance', 'beneficiary_people', 'beneficiary_people_distinct', 'active_volunteers', 'volunteer_hours'];
 const overviewLabels: Record<string, string> = {
   outreach: 'Unique people reached (outreach)',
   beneficiary_attendance: 'Total attendance entries (every visit counted)',
   beneficiary_people: 'Unique people (once per month)',
+  beneficiary_people_distinct: 'Total unique participants (once in the year)',
 };
 // One line per section, so staff can tell the sections apart at a glance.
 const sectionSubtitles: Record<string, string> = {
-  'Community Care': 'Monthly programme and beneficiary figures, with gender and age breakdowns.',
-  Volunteers: 'Volunteer headcount, hours and training. The active-volunteer figure is a December snapshot.',
+  'Community Care': 'Monthly programme and beneficiary figures, gender and age breakdowns, and the yearly unique-participant total.',
+  Volunteers: 'Volunteers, hours and training. The active-volunteer figure is a December snapshot.',
   'Knowledge Sharing & Advocacy': 'Programmes, people reached and the channels used.',
   'Collaborative Programmes': 'Programmes delivered jointly with partners.',
   'Stakeholder Engagement': 'Annual lists of the groups Tzu Chi engages with, and how.',
@@ -281,7 +282,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
             </div>
           </> : <>
             {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses December. Gender and age counts sum the months.</p>}
-            {page === 'Community Care' && <p className="notice">Attendance entries count every visit — one person at 10 sessions counts 10 times. Unique people and outreach count each person once per month, so someone attending in two months counts twice in the yearly figure. The three figures answer different questions; do not add them together.</p>}
+            {page === 'Community Care' && <p className="notice">Attendance entries count every visit — one person at 10 sessions counts 10 times. Unique people and outreach count each person once per month, so someone attending in two months counts twice in the yearly figure. Total unique participants counts each person once for the whole year. The figures answer different questions; do not add them together.</p>}
             {editor && !total && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
             {visible.length > 0 && <label className="search">Find a metric<input type="search" placeholder="Search metrics by name or group…" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
             {visible.length > 0 && !filtered.length && <div className="empty-state" role="status"><p>No metrics match your search.</p><p className="muted">Try a different word, or clear the search to see every metric in this section.</p></div>}

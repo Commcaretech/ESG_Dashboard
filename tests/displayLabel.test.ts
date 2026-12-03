@@ -52,7 +52,9 @@ test('every Community Care unique/total label states its basis', () => {
   for (const metric of catalog.metrics) {
     if (!/^(outreach|beneficiary_attendance|beneficiary_people)/.test(metric.id)) continue;
     const shown = displayLabel(metric.label, metric.id);
-    assert.match(shown, /unique people|attendance entries/i, metric.id + ': ' + shown);
+    // The yearly distinct metrics say "unique participants" (once for the
+    // whole year), the monthly ones "unique people" (once per month).
+    assert.match(shown, /unique (people|participants)|attendance entries/i, metric.id + ': ' + shown);
     assert.doesNotMatch(shown, /headcount/i, metric.id + ': ' + shown);
     const parts = shown.split(' · ').map(part => part.trim());
     assert.equal(new Set(parts).size, parts.length, metric.id + ': ' + shown);
