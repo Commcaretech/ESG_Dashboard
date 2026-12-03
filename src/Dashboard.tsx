@@ -5,7 +5,7 @@ import {ImportDialog, downloadCsv} from './ImportDialog';
 import type {Entry} from './importCsv';
 import catalog from './catalog.json';
 import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreView} from './centres';
-import {displayLabel} from './displayLabel';
+import {displayLabel, displayUnit} from './displayLabel';
 import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
 const metrics: Metric[] = catalog.metrics;
@@ -13,8 +13,9 @@ const definitions: RecordDefinition[] = catalog.records;
 const bySection = new Map(catalog.sections.map(section => [section, metrics.filter(metric => metric.section === section)]));
 const overviewIds = ['programmes', 'outreach', 'beneficiary_attendance', 'beneficiary_people', 'active_volunteers', 'volunteer_hours'];
 const overviewLabels: Record<string, string> = {
-  beneficiary_attendance: 'Beneficiaries supported (headcount)',
-  beneficiary_people: 'Beneficiaries supported (monthly people counts)',
+  outreach: 'Unique people reached (outreach)',
+  beneficiary_attendance: 'Total attendance entries (every visit counted)',
+  beneficiary_people: 'Unique people (once per month)',
 };
 // One line per section, so staff can tell the sections apart at a glance.
 const sectionSubtitles: Record<string, string> = {
@@ -113,7 +114,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   }, [client, year, centre, canLoad, attempt]);
 
   const visible = bySection.get(page) ?? [];
-  const filtered = visible.filter(m => (m.label + ' ' + m.group + ' ' + m.unit).toLowerCase().includes(metricSearch.trim().toLowerCase()));
+  const filtered = visible.filter(m => (displayLabel(m.label, m.id) + ' ' + m.label + ' ' + m.group + ' ' + m.unit).toLowerCase().includes(metricSearch.trim().toLowerCase()));
   function navigate(next: string) {
     setPage(next);
     setMetricSearch('');
@@ -280,7 +281,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
             </div>
           </> : <>
             {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses December. Gender and age counts sum the months.</p>}
-            {page === 'Community Care' && <p className="notice">FY “Number of people” figures sum monthly counts. Keep outreach, beneficiary headcount and monthly people counts separate.</p>}
+            {page === 'Community Care' && <p className="notice">Attendance entries count every visit — one person at 10 sessions counts 10 times. Unique people and outreach count each person once per month, so someone attending in two months counts twice in the yearly figure. The three figures answer different questions; do not add them together.</p>}
             {editor && !total && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
             {visible.length > 0 && <label className="search">Find a metric<input type="search" placeholder="Search metrics by name or group…" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
             {visible.length > 0 && !filtered.length && <div className="empty-state" role="status"><p>No metrics match your search.</p><p className="muted">Try a different word, or clear the search to see every metric in this section.</p></div>}
@@ -296,13 +297,13 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                     const row = report.values.get(key(m.id,month));
                     return row ? [{month,row}] : [];
                   }) : [];
-                return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label)}<small>{m.unit} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'december' && !period ? ' · December snapshot' : ''}</small></th>
+                return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label, m.id)}<small>{displayUnit(m.unit, m.id)} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'december' && !period ? ' · December snapshot' : ''}</small></th>
                   <td className="number">{display(m,stat.value)}</td><td>{coverage(stat)}</td>
                   <td>{m.depends ? 'Calculated from workbook inputs' : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>
                     : <>{input?.source || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>
                   {editor && !total && <td>{!m.depends && (period > 0 || m.rule === 'annual')
-                    ? <button aria-label={'Edit ' + displayLabel(m.label)} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>
+                    ? <button aria-label={'Edit ' + displayLabel(m.label, m.id)} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>
                     : !m.depends && !period && <span className="action-hint">Select a month above</span>}</td>}
                 </tr>;
               })}</tbody></table></div>
@@ -403,8 +404,8 @@ function Editor({target, previous, close, save}: {target: Edit; previous?: Metri
   }
   return <dialog ref={node => {if (node && !node.open) node.showModal();}} aria-labelledby="edit-title"
     onCancel={event => {event.preventDefault(); if (!busy) close();}}>
-    <h2 id="edit-title">{displayLabel(m?.label ?? def?.label ?? '')}</h2>
-    <p className="muted">{'metric' in target ? (target.period ? months[target.period-1] : 'Annual') + ' · ' + m?.unit : 'Annual reporting record'} · {m ? reference(m,'period' in target ? target.period : 0) : def?.range}</p>
+    <h2 id="edit-title">{displayLabel(m?.label ?? def?.label ?? '', m?.id)}</h2>
+    <p className="muted">{'metric' in target ? (target.period ? months[target.period-1] : 'Annual') + ' · ' + displayUnit(m?.unit ?? '', m?.id) : 'Annual reporting record'} · {m ? reference(m,'period' in target ? target.period : 0) : def?.range}</p>
     <form onSubmit={submit}>
       {m && (m.type === 'flag' ? <label>Used? (Yes/No)<select name="value" defaultValue={metricValue ?? ''}><option value="">Blank</option><option value={1}>Yes</option><option value={0}>No</option></select></label>
         : <label>Value<input name="value" type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={m.type === 'count' ? 1 : 'any'} defaultValue={metricValue ?? ''}/></label>)}

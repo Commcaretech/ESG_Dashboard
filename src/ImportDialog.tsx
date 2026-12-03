@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {displayLabel} from './displayLabel';
+import {displayLabel, displayUnit} from './displayLabel';
 import {importTemplate, maxFileBytes, previewImport, type Entry} from './importCsv';
 import {display, key, months, type Metric, type MetricValue} from './report';
 
@@ -71,7 +71,7 @@ export function ImportDialog({metrics, templateMetrics, year, period, scope, sav
           <tbody>{preview.rows.map(({entry,metric,previous,unchanged}) => {
             const id = key(entry.metric_id,entry.period);
             return <tr key={id}>
-              <th scope="row">{displayLabel(metric.label)}<small>{metric.section} · {entry.period ? months[entry.period-1] : 'Annual'} · {metric.unit}</small></th>
+              <th scope="row">{displayLabel(metric.label, metric.id)}<small>{metric.section} · {entry.period ? months[entry.period-1] : 'Annual'} · {displayUnit(metric.unit, metric.id)}</small></th>
               <td>{display(metric,previous?.value ?? null)}<small>{previous?.source}</small><small>{previous?.remarks}</small></td>
               <td>{display(metric,entry.value)}<small>{entry.source}</small><small>{entry.remarks}</small></td>
               <td>{unchanged ? 'Unchanged' : !previous ? 'Add' :
