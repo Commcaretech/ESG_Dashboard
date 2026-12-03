@@ -34,8 +34,15 @@ export function createReport(metrics: Metric[], input: MetricValue[]) {
       const known = parts.reduce((acc, part) => acc + part.known, 0);
       const expected = parts.reduce((acc, part) => acc + part.expected, 0);
       const [numerator, denominator] = parts;
+      // A ratio uses the months with data, like a sum does. Requiring
+      // known === expected hid every ratio whose inputs were entered for
+      // only some months — including the volunteer age split, which is a
+      // December snapshot by design (complete data, not partial data), so
+      // its Female % rows read "—" on the full-year view while computing
+      // fine on the December view. The coverage column beside the figure
+      // still shows how many months the inputs cover.
       const value = metric.rule === 'ratio'
-        ? known === expected && numerator.value !== null && denominator.value
+        ? numerator.value !== null && denominator.value
           ? numerator.value / denominator.value * 100 : null
         : known ? sum(parts.map(part => part.value ?? 0)) : null;
       stat = {value, known, expected};
