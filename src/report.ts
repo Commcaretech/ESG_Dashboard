@@ -9,8 +9,8 @@ export type RecordDefinition = {
   cells: string[][]; fixed_context?: Record<string, Record<string, string | undefined>>;
 };
 export type Provenance = {source: string; remarks: string; updated_at: string};
-export type MetricValue = Provenance & {metric_id: string; period: number; value: number | null};
-export type Narrative = Provenance & {record_type: string; slot: number; fields: (string | null)[]};
+export type MetricValue = Provenance & {metric_id: string; period: number; value: number | null; scope?: string};
+export type Narrative = Provenance & {record_type: string; slot: number; fields: (string | null)[]; scope?: string};
 export type Result = {value: number | null; known: number; expected: number};
 export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const allMonths = months.map((_, i) => i + 1);

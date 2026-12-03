@@ -4,6 +4,7 @@ import {Brand} from './Brand';
 import {ImportDialog, downloadCsv} from './ImportDialog';
 import type {Entry} from './importCsv';
 import catalog from './catalog.json';
+import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreView} from './centres';
 import {displayLabel} from './displayLabel';
 import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
@@ -36,26 +37,31 @@ const sectionIcons: Record<string, ReactElement> = {
   Partnerships: <><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></>,
 };
 type Year = {year: number; catalog_version: number};
-type Report = {year: number; values: MetricValue[]; narratives: Narrative[]};
+type Report = {year: number; centre: CentreView; values: MetricValue[]; narratives: Narrative[]};
 type Edit = {metric: Metric; period: number} | {definition: RecordDefinition; slot: number};
 
-async function loadReport(client: ReportingClient, year: number): Promise<Report> {
-  async function rows<T>(table: string, columns: string, id: string, period: string) {
+// A centre view reads its own scope. The Total view reads both centre
+// scopes and combines the metric values in code (combineMetricValues);
+// narrative records stay per-centre and are shown labelled instead.
+async function loadReport(client: ReportingClient, year: number, view: CentreView): Promise<Report> {
+  async function rows<T>(table: string, columns: string, id: string, period: string, scope: string) {
     const result: T[] = [];
     const size = 500;
     for (let offset = 0;; offset += size) {
       const {data, error} = await client.from(table).select(columns).eq('year', year)
-        .eq('scope', catalog.scope).order(id).order(period).range(offset, offset + size - 1);
+        .eq('scope', scope).order(id).order(period).range(offset, offset + size - 1);
       if (error) throw error;
       result.push(...((data ?? []) as T[]));
       if ((data?.length ?? 0) < size) return result;
     }
   }
-  const [values, narratives] = await Promise.all([
-    rows<MetricValue>('metric_values','metric_id,period,value,source,remarks,updated_at','metric_id','period'),
-    rows<Narrative>('narrative_records','record_type,slot,fields,source,remarks,updated_at','record_type','slot'),
+  const scopes = scopesForView(view);
+  const [valueSets, narrativeSets] = await Promise.all([
+    Promise.all(scopes.map(scope => rows<MetricValue>('metric_values','metric_id,period,value,source,remarks,updated_at,scope','metric_id','period',scope))),
+    Promise.all(scopes.map(scope => rows<Narrative>('narrative_records','record_type,slot,fields,source,remarks,updated_at,scope','record_type','slot',scope))),
   ]);
-  return {year, values, narratives};
+  const values = isTotalView(view) ? combineMetricValues(valueSets.flat()) : valueSets.flat();
+  return {year, centre: view, values, narratives: narrativeSets.flat()};
 }
 
 // Surface the real backend error (code + message) in save failures, so HQ
@@ -71,6 +77,7 @@ function errorDetail(error: {code?: unknown; message?: unknown} | null | undefin
 export function Dashboard({client, editor, signOut}: {client: ReportingClient; editor: boolean; signOut: () => void}) {
   const [page, setPage] = useState('Overview');
   const [year, setYear] = useState(2026);
+  const [centre, setCentre] = useState<CentreView>('bukit_batok');
   const [period, setPeriod] = useState(0);
   const [years, setYears] = useState<Year[]>();
   const [data, setData] = useState<Report>();
@@ -84,6 +91,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   const report = useMemo(() => createReport(metrics, data?.values ?? []), [data]);
   const narrativeIndex = useMemo(() => new Map(data?.narratives.map(row => [key(row.record_type, row.slot),row])), [data]);
   const periodLabel = period ? months[period-1] : 'Full year';
+  const total = isTotalView(centre);
   const canLoad = years?.some(y => y.year === year && y.catalog_version === catalog.version);
 
   useEffect(() => {
@@ -99,10 +107,10 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   useEffect(() => {
     if (!canLoad) return;
     let active = true;
-    void loadReport(client, year).then(result => {if (active) setData(result);})
+    void loadReport(client, year, centre).then(result => {if (active) setData(result);})
       .catch(() => {if (active) setError(true);});
     return () => {active = false;};
-  }, [client, year, canLoad, attempt]);
+  }, [client, year, centre, canLoad, attempt]);
 
   const visible = bySection.get(page) ?? [];
   const filtered = visible.filter(m => (m.label + ' ' + m.group + ' ' + m.unit).toLowerCase().includes(metricSearch.trim().toLowerCase()));
@@ -125,31 +133,35 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
       const exactPeriod = m.rule === 'annual' ? 0 : period || (m.rule === 'december' ? 12 : 0);
       const detail = report.values.get(key(m.id, exactPeriod));
       const annualMetric = m.rule === 'annual';
-      rows.push([year,catalog.scope,m.section,m.id,m.label,annualMetric ? 'Annual' : periodLabel,null,
+      rows.push([year,centre,m.section,m.id,m.label,annualMetric ? 'Annual' : periodLabel,null,
         m.type === 'flag' && result.value !== null ? display(m,result.value) : result.value,
         m.unit,status(result),result.known,result.expected,reference(m,period),detail?.source ?? '',detail?.remarks ?? '']);
       if (!period && !annualMetric && !m.depends && m.rule !== 'december') {
         for (const month of allMonths) {
           const input = report.values.get(key(m.id,month));
-          rows.push([year,catalog.scope,m.section,m.id,m.label,months[month-1],null,input?.value ?? null,m.unit,
+          rows.push([year,centre,m.section,m.id,m.label,months[month-1],null,input?.value ?? null,m.unit,
             input?.value == null ? 'Blank' : 'Reported',input?.value == null ? 0 : 1,1,reference(m,month),input?.source ?? '',input?.remarks ?? '']);
         }
       }
     }
     for (const definition of definitions.filter(d => page === 'Overview' || d.section === page)) {
       const records = data?.narratives.filter(row => row.record_type === definition.id) ?? [];
-      const slots = records.length ? records : [{slot: 1, fields: [], source: '', remarks: ''}];
+      const slots = records.length ? records : [{slot: 1, fields: [], source: '', remarks: '', scope: centre}];
       for (const record of slots) definition.fields.forEach((field,i) => {
         const value = record.fields[i] ?? null;
-        rows.push([year,catalog.scope,definition.section,definition.id,definition.label + ' · ' + field,
+        rows.push([year,record.scope ?? centre,definition.section,definition.id,definition.label + ' · ' + field,
           'Annual',record.slot,value,'',value === null ? 'Blank' : 'Reported',null,null,definition.cells[record.slot-1][i],record.source,record.remarks]);
       });
     }
-    downloadCsv(csv(rows),'ESGHub-FY' + year + '-' + periodLabel.replaceAll(' ','-') + '.csv');
+    downloadCsv(csv(rows),'ESGHub-FY' + year + '-' + centre + '-' + periodLabel.replaceAll(' ','-') + '.csv');
   }
 
   async function saveImport(entries: Entry[]) {
-    const {data, error} = await client.rpc('import_metric_values', {report_year:year, version:catalog.version, entries});
+    // Imports write to one centre's scope; the Total view adds both
+    // centres together and cannot take an import. The dialog cannot open
+    // in the Total view, so this is a backstop, not a path staff can reach.
+    if (total) throw new Error('Choose a centre to import data — the Total view adds both centres together.');
+    const {data, error} = await client.rpc('import_metric_values', {report_year:year, version:catalog.version, scope:centre, entries});
     if (error?.code === '40001' || error?.code === '23505') throw new Error('A saved entry changed during review. Close this window, reload the report and preview the file again.');
     if (error) throw new Error(`Import could not be saved${errorDetail(error)}. Confirm your editor access and that the CSV import migration is installed.`);
     setImportOpen(false);
@@ -159,11 +171,16 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   }
 
   async function save(target: Edit, body: Record<string, unknown>, previous?: Provenance) {
+    // Editing is only offered in centre views. A Total figure is the two
+    // centres added together, so it has no single row to update — it must
+    // be edited in its centre. The editor cannot open in the Total view,
+    // so this is a backstop, not a path staff can reach.
+    if (total) throw new Error('Choose a centre to edit an entry — Total figures are the two centres added together.');
     const metric = 'metric' in target;
     const table = metric ? 'metric_values' : 'narrative_records';
     const identifiers = metric ? {metric_id: target.metric.id, period: target.period}
       : {record_type: target.definition.id, slot: target.slot};
-    const identity = {year,scope:catalog.scope,catalog_version:catalog.version,...identifiers};
+    const identity = {year,scope:centre,catalog_version:catalog.version,...identifiers};
     let response;
     if (previous) {
       response = await client.from(table).update(body).match(identity)
@@ -181,7 +198,9 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     setAttempt(n => n+1);
   }
 
-  const ready = data?.year === year && !error;
+  // The centre is part of the guard so switching centre never shows the
+  // previous centre's figures while the new view loads.
+  const ready = data?.year === year && data?.centre === centre && !error;
   return <>
     <header className="site-header"><Brand/><div className="header-actions"><span className="role">HQ {editor ? 'editor' : 'viewer'}</span><button onClick={signOut}>Sign out</button></div></header>
     <div className={'layout' + (navCollapsed ? ' layout--nav-collapsed' : '')}>
@@ -213,11 +232,11 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
       </nav>
       <main id="report">
         <section className="report-intro">
-          <div><p className="eyebrow">FY{year} · Consolidated Community Care</p>
+          <div><p className="eyebrow">FY{year} · {viewLabel(centre)}</p>
             <h1>{page === 'Overview' ? 'Reporting overview' : page}</h1>
             <p className="muted">{page === 'Overview' ? 'Review available ESG figures and identify gaps in the FY report.' : sectionSubtitles[page] ?? 'Review workbook fields and their supporting sources.'}</p></div>
           <div className="report-actions">
-            {editor && <button className="primary" disabled={!ready} onClick={() => setImportOpen(true)}>Import data</button>}
+            {editor && <button className="primary" disabled={!ready || total} title={total ? 'Choose a centre to import data' : undefined} onClick={() => setImportOpen(true)}>Import data</button>}
             <button disabled={!ready} onClick={exportReport}>Export CSV</button>
           </div>
         </section>
@@ -228,8 +247,13 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           <label>Period<select value={period} onChange={event => setPeriod(+event.target.value)}>
             <option value={0}>Full year</option>{months.map((month,i) => <option key={month} value={i+1}>{month}</option>)}
           </select></label>
+          <label>Centre<select value={centre} onChange={event => {setCentre(event.target.value as CentreView);setError(false);setNotice('');}}>
+            {centreScopes.map(id => <option key={id} value={id}>{centreLabels[id]}</option>)}
+            <option value="total">Total (all centres)</option>
+          </select></label>
           <button className="ghost" onClick={() => {setData(undefined);setError(false);setAttempt(n => n+1);}}>Reload report</button>
         </div>
+        {total && <p className="notice">Total adds Bukit Batok and Nanyang together. Enter or import figures in a centre view — Total figures cannot be edited here.</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
         {error ? <p className="notice" role="alert">The report could not be loaded. Check your connection or try reloading.</p>
           : years && !canLoad ? <p className="notice">This financial year has no accessible reporting catalog.</p>
@@ -257,12 +281,12 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           </> : <>
             {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses December. Gender and age counts sum the months.</p>}
             {page === 'Community Care' && <p className="notice">FY “Number of people” figures sum monthly counts. Keep outreach, beneficiary headcount and monthly people counts separate.</p>}
-            {editor && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
+            {editor && !total && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
             {visible.length > 0 && <label className="search">Find a metric<input type="search" placeholder="Search metrics by name or group…" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
             {visible.length > 0 && !filtered.length && <div className="empty-state" role="status"><p>No metrics match your search.</p><p className="muted">Try a different word, or clear the search to see every metric in this section.</p></div>}
             {[...new Set(filtered.map(m => m.group))].map(group => <section className="card section-card" key={group}>
               <h2>{displayLabel(group)}</h2><div className="table-wrap"><table><thead><tr>
-                <th>Workbook field</th><th className="number">Value</th><th title="Recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure">Coverage</th><th>Source and remarks</th>{editor && <th>Action</th>}
+                <th>Workbook field</th><th className="number">Value</th><th title="Recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure">Coverage</th><th>Source and remarks</th>{editor && !total && <th>Action</th>}
               </tr></thead><tbody>{filtered.filter(m => m.group === group).map(m => {
                 const stat = report.result(m.id,period);
                 const p = m.rule === 'annual' ? 0 : period || (m.rule === 'december' ? 12 : 0);
@@ -277,7 +301,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                   <td>{m.depends ? 'Calculated from workbook inputs' : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>
                     : <>{input?.source || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>
-                  {editor && <td>{!m.depends && (period > 0 || m.rule === 'annual')
+                  {editor && !total && <td>{!m.depends && (period > 0 || m.rule === 'annual')
                     ? <button aria-label={'Edit ' + displayLabel(m.label)} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>
                     : !m.depends && !period && <span className="action-hint">Select a month above</span>}</td>}
                 </tr>;
@@ -294,13 +318,14 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                   <p className="muted">{definition.section} · {definition.range}</p>
                   {!records.length && <div className="empty-state"><p>No entries yet.</p>
                     <p className="muted">This record asks for: {definition.fields.map(field => field.replaceAll('\n', ' ')).join(' · ')}</p></div>}
-                  {records.map(row => <div className="record-entry" key={row.slot}>
+                  {records.map(row => <div className="record-entry" key={(row.scope ?? centre) + ':' + row.slot}>
+                    {total && <p><span className="badge badge--centre">{centreLabelFor(row.scope)}</span></p>}
                     <dl>{definition.fields.map((label,i) => <div key={label}><dt>{label}</dt><dd>{row.fields[i] ?? definition.fixed_context?.[row.slot]?.[i] ?? '—'}</dd></div>)}
                       <div><dt>Source</dt><dd>{row.source || '—'}</dd></div>
                       <div><dt>Remarks</dt><dd>{row.remarks || '—'}</dd></div></dl>
-                    {editor && <button onClick={() => setEdit({definition,slot:row.slot})}>Edit entry</button>}
+                    {editor && !total && <button onClick={() => setEdit({definition,slot:row.slot})}>Edit entry</button>}
                   </div>)}
-                  {editor && emptySlot && <button onClick={() => setEdit({definition,slot:emptySlot})}>{definition.limit === 1 ? 'Enter details' : 'Add entry'}</button>}
+                  {editor && !total && emptySlot && <button onClick={() => setEdit({definition,slot:emptySlot})}>{definition.limit === 1 ? 'Enter details' : 'Add entry'}</button>}
                 </details>;
               })}
             </section>
@@ -310,7 +335,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     {edit && <Editor target={edit} close={() => setEdit(undefined)} save={save}
       previous={'metric' in edit ? report.values.get(key(edit.metric.id,edit.period)) : narrativeIndex.get(key(edit.definition.id,edit.slot))}/>}
     {importOpen && editor && <ImportDialog metrics={metrics} templateMetrics={visible.length ? visible : metrics}
-      year={year} period={period} scope={catalog.scope} saved={report.values} close={() => setImportOpen(false)} save={saveImport}/>}
+      year={year} period={period} scope={centre} saved={report.values} close={() => setImportOpen(false)} save={saveImport}/>}
   </>;
 }
 

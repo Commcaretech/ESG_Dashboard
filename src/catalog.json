@@ -4625,6 +4625,15 @@
     "Stakeholder Engagement",
     "Partnerships"
   ],
-  "version": 1,
-  "scope": "community_care"
+  "centres": [
+    {
+      "id": "bukit_batok",
+      "label": "Bukit Batok"
+    },
+    {
+      "id": "nanyang",
+      "label": "Nanyang"
+    }
+  ],
+  "version": 1
 }
