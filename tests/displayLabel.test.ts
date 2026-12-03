@@ -31,3 +31,12 @@ test('no catalogue label renders with a duplicated segment', () => {
     assert.equal(new Set(parts).size, parts.length, definition.id + ': ' + shown);
   }
 });
+
+test('annual unique-participant labels state the whole-year basis', () => {
+  for (const metric of catalog.metrics) {
+    if (!metric.id.startsWith('beneficiary_people_distinct')) continue;
+    assert.equal(metric.rule, 'annual', metric.id);
+    assert.equal(displayLabel(metric.label), metric.label, metric.id);
+    assert.match(metric.label, /once|year/i, metric.id);
+  }
+});
