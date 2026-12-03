@@ -6,7 +6,57 @@
 // "Children 0-14 ? Male"), which reads as an error on screen, and a few
 // labels have singular/plural slips. Exported CSVs keep the raw
 // catalogue labels.
-export function displayLabel(label: string) {
+//
+// Community Care needs more than tidying. The workbook gives the
+// attendance-entries figures and the unique-people figures the same
+// labels ("Total beneficiaries / recipients supported", and the same
+// again for the Male/Female splits), so on screen the two kinds of
+// figure were indistinguishable — and "headcount" reads as people when
+// here it means visits. The overrides below name each figure by what
+// it counts: attendance entries count every visit (one person at ten
+// sessions counts ten times); unique people and outreach count each
+// person once per month. They need the metric id, because the label
+// alone cannot tell attendance apart from people; without an id the
+// generic clean-up below still applies.
+
+const ageBands = ['Children 0-14', 'Youth 15-35', 'Adults 36-49', 'Young Seniors 50-64', 'Seniors ≥65'];
+
+const countBasis: Record<string, {headline: string; short: string}> = {
+  outreach: {
+    headline: 'Unique people reached (outreach) — each person counted once per month',
+    short: 'Unique people reached (outreach)',
+  },
+  beneficiary_attendance: {
+    headline: 'Total attendance entries — every visit counted',
+    short: 'Attendance entries',
+  },
+  beneficiary_people: {
+    headline: 'Unique people — each person counted once per month',
+    short: 'Unique people',
+  },
+};
+
+function countedLabel(metricId: string): string | undefined {
+  for (const [prefix, names] of Object.entries(countBasis)) {
+    if (metricId === prefix) return names.headline;
+    if (!metricId.startsWith(prefix + '_')) continue;
+    const rest = metricId.slice(prefix.length + 1);
+    if (rest === 'male') return `${names.short} · Male`;
+    if (rest === 'female') return `${names.short} · Female`;
+    if (rest === 'gender_total') return `${names.short} · All genders (total)`;
+    if (rest === 'age_total') return `${names.short} · All ages (total)`;
+    const age = /^age_([0-4])$/.exec(rest);
+    if (age) return `${names.short} · ${ageBands[+age[1]]}`;
+    return undefined;
+  }
+  return undefined;
+}
+
+export function displayLabel(label: string, metricId?: string): string {
+  if (metricId) {
+    const counted = countedLabel(metricId);
+    if (counted) return counted;
+  }
   // Drop a breakdown segment that only repeats a segment already in the
   // label, e.g. "Outreach · Children 0-14 ? Children 0-14" becomes
   // "Outreach · Children 0-14". Those Community Care age rows are
@@ -23,4 +73,13 @@ export function displayLabel(label: string) {
     .replaceAll(' ? ', ' · ')
     .replaceAll('No. of touch point', 'No. of touchpoints')
     .replaceAll('No. of person reached', 'No. of people reached');
+}
+
+// The unit line under a label. The workbook calls attendance entries
+// "Number (headcount)", which reads as people; name the counted thing
+// instead. Other units pass through unchanged.
+export function displayUnit(unit: string, metricId?: string): string {
+  if (metricId?.startsWith('beneficiary_attendance')) return 'Number of visits';
+  if (metricId?.startsWith('outreach') || metricId?.startsWith('beneficiary_people')) return 'Number of people';
+  return unit;
 }
