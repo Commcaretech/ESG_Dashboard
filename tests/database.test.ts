@@ -133,6 +133,12 @@ test('centre scopes migration moves legacy data and gates the import RPC', async
     // Migrations run as the table owner, not as the app role — ALTER TABLE
     // needs ownership, so the migration is applied with the role reset.
     await db.exec(readFileSync(new URL('../neon/migrations/202612020002_centre_scopes.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612030001_import_rpc_scope_param.sql',import.meta.url),'utf8'));
+    // The app calls the RPC with named arguments (Dashboard.tsx), and
+    // PostgREST matches RPCs by parameter name — a renamed parameter
+    // silently breaks every import (PGRST202), so pin the names here.
+    assert.deepEqual((await db.query("select proargnames from pg_proc where proname='import_metric_values'")).rows,
+      [{proargnames: ['report_year','version','scope','entries']}]);
 
     // The legacy rows moved under Bukit Batok; nothing was deleted.
     assert.deepEqual((await db.query('select scope from public.metric_values')).rows,[{scope:'bukit_batok'}]);
