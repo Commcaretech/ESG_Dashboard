@@ -6,6 +6,7 @@ import type {Entry} from './importCsv';
 import catalog from './catalog.json';
 import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreView} from './centres';
 import {displayLabel, displayUnit} from './displayLabel';
+import {statusForMetric, statusForRecord, statusLabel} from './dataStatus';
 import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
 const metrics: Metric[] = catalog.metrics;
@@ -270,6 +271,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
               <Chart values={allMonths.map(month => report.result('programmes',month).value)} selected={period}/>
               <section className="card"><h2>Numeric reporting coverage</h2><p className="muted">Available inputs for {periodLabel.toLowerCase()}. Confirmed zero counts as available.</p>
                 <p className="muted coverage-hint">Coverage counts recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure. Start with Community Care: import verified monthly figures, or choose a month above to enter them one at a time.</p>
+                <p className="muted coverage-hint">Blank figures are marked in each section: No source means the figure cannot be filled from any record; Needs HQ input means HQ or the teams must supply it.</p>
                 {catalog.sections.map(section => {
                   const {known, expected} = sectionCoverage(section);
                   return <div className="coverage" key={section}>
@@ -297,11 +299,15 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                     const row = report.values.get(key(m.id,month));
                     return row ? [{month,row}] : [];
                   }) : [];
+                // A blank figure with a known status says why it is blank:
+                // "No source" (it cannot be filled) or "Needs HQ input".
+                // A filled figure never shows the tag, whatever the map says.
+                const dataStatus = stat.value === null ? statusForMetric(m.id) : undefined;
                 return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label, m.id)}<small>{displayUnit(m.unit, m.id)} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'december' && !period ? ' · December snapshot' : ''}</small></th>
-                  <td className="number">{display(m,stat.value)}</td><td>{coverage(stat)}</td>
+                  <td className="number">{display(m,stat.value)}{dataStatus && <><br/><small className="muted">{statusLabel(dataStatus.status)}</small></>}</td><td>{coverage(stat)}</td>
                   <td>{m.depends ? 'Calculated from workbook inputs' : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>
-                    : <>{input?.source || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>
+                    : <>{input?.source || dataStatus?.reason || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>
                   {editor && !total && <td>{!m.depends && (period > 0 || m.rule === 'annual')
                     ? <button aria-label={'Edit ' + displayLabel(m.label, m.id)} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>
                     : !m.depends && !period && <span className="action-hint">Select a month above</span>}</td>}
@@ -312,13 +318,19 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
               {definitions.filter(d => d.section === page).map(definition => {
                 const records = data?.narratives.filter(r => r.record_type === definition.id && (r.fields.some(v => v !== null) || r.source || r.remarks)) ?? [];
                 const emptySlot = Array.from({length:definition.limit},(_,i) => i+1).find(slot => !records.some(r => r.slot === slot));
+                const recordStatus = statusForRecord(definition.id);
+                // Programme highlights are entered but their descriptions
+                // and outcomes (fields 4 and 5) are still blank.
+                const highlightsIncomplete = definition.id === 'list_0' && records.some(row => row.fields[3] == null || row.fields[4] == null);
                 return <details className="record" key={definition.id}>
                   <summary>{displayLabel(definition.label)}{records.length
                     ? <span className="badge badge--reported">{records.length + (records.length === 1 ? ' entry' : ' entries')}</span>
                     : <span className="badge badge--blank">Blank</span>}</summary>
                   <p className="muted">{definition.section} · {definition.range}</p>
+                  {highlightsIncomplete && recordStatus && <p className="muted">{statusLabel(recordStatus.status)} — {recordStatus.reason}</p>}
                   {!records.length && <div className="empty-state"><p>No entries yet.</p>
-                    <p className="muted">This record asks for: {definition.fields.map(field => field.replaceAll('\n', ' ')).join(' · ')}</p></div>}
+                    <p className="muted">This record asks for: {definition.fields.map(field => field.replaceAll('\n', ' ')).join(' · ')}</p>
+                    {recordStatus && <p className="muted">{statusLabel(recordStatus.status)} — {recordStatus.reason}</p>}</div>}
                   {records.map(row => <div className="record-entry" key={(row.scope ?? centre) + ':' + row.slot}>
                     {total && <p><span className="badge badge--centre">{centreLabelFor(row.scope)}</span></p>}
                     <dl>{definition.fields.map((label,i) => <div key={label}><dt>{label}</dt><dd>{row.fields[i] ?? definition.fixed_context?.[row.slot]?.[i] ?? '—'}</dd></div>)}
