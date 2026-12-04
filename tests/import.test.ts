@@ -53,16 +53,17 @@ test('preview rejects invalid periods, counts, derived inputs, wrong FY and dupl
   assert.equal(result.rows.length,1);
 });
 
-test('annual unique-participant figures import once for the year, not per month', () => {
+test('people and outreach import once for the year, not per month', () => {
   const result = preview([
-    ['beneficiary_people_distinct',2026,'Annual',scope,2800,'CaritaHub',''],
-    ['beneficiary_people_distinct_female',2026,0,scope,2000,'CaritaHub',''],
-    ['beneficiary_people_distinct_male',2026,0,scope,800,'CaritaHub',''],
+    ['beneficiary_people',2026,'Annual',scope,2887,'CaritaHub',''],
+    ['beneficiary_people_female',2026,0,scope,1969,'CaritaHub',''],
+    ['beneficiary_people_male',2026,0,scope,918,'CaritaHub',''],
+    ['outreach',2026,'Annual',scope,2887,'CaritaHub',''],
   ]);
   assert.deepEqual(result.errors,[]);
   assert.deepEqual(result.rows.map(row => [row.entry.metric_id,row.entry.period,row.entry.value]),
-    [['beneficiary_people_distinct',0,2800],['beneficiary_people_distinct_female',0,2000],['beneficiary_people_distinct_male',0,800]]);
-  const monthly = preview([['beneficiary_people_distinct',2026,1,scope,2800,'CaritaHub','']]);
+    [['beneficiary_people',0,2887],['beneficiary_people_female',0,1969],['beneficiary_people_male',0,918],['outreach',0,2887]]);
+  const monthly = preview([['beneficiary_people',2026,1,scope,2887,'CaritaHub','']]);
   assert.equal(monthly.errors.length,1);
   assert.match(monthly.errors[0],/Annual for annual fields/);
   assert.equal(monthly.rows.length,0);

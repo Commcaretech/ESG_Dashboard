@@ -35,8 +35,8 @@ test('no catalogue label renders with a duplicated segment', () => {
 test('Community Care figures name what they count', () => {
   // Attendance and people share catalogue labels, so the id decides.
   assert.equal(displayLabel('Total beneficiaries / recipients supported', 'beneficiary_attendance'), 'Total attendance entries — every visit counted');
-  assert.equal(displayLabel('Total beneficiaries / recipients supported', 'beneficiary_people'), 'Unique people — each person counted once per month');
-  assert.equal(displayLabel('Total Individuals reached (Outreach)', 'outreach'), 'Unique people reached (outreach) — each person counted once per month');
+  assert.equal(displayLabel('Total beneficiaries / recipients supported', 'beneficiary_people'), 'Unique people — each person counted once for the whole year');
+  assert.equal(displayLabel('Total Individuals reached (Outreach)', 'outreach'), 'Unique people reached (outreach) — each person counted once for the whole year');
   assert.equal(displayLabel('Beneficiaries / recipients supported ? Male', 'beneficiary_attendance_male'), 'Attendance entries · Male');
   assert.equal(displayLabel('Beneficiaries / recipients supported ? Male', 'beneficiary_people_male'), 'Unique people · Male');
   assert.equal(displayLabel('Individuals reached (Outreach) ? Female', 'outreach_female'), 'Unique people reached (outreach) · Female');
@@ -52,9 +52,8 @@ test('every Community Care unique/total label states its basis', () => {
   for (const metric of catalog.metrics) {
     if (!/^(outreach|beneficiary_attendance|beneficiary_people)/.test(metric.id)) continue;
     const shown = displayLabel(metric.label, metric.id);
-    // The yearly distinct metrics say "unique participants" (once for the
-    // whole year), the monthly ones "unique people" (once per month).
-    assert.match(shown, /unique (people|participants)|attendance entries/i, metric.id + ': ' + shown);
+    // People and outreach count once for the whole year; attendance counts visits.
+    assert.match(shown, /unique people|attendance entries/i, metric.id + ': ' + shown);
     assert.doesNotMatch(shown, /headcount/i, metric.id + ': ' + shown);
     const parts = shown.split(' · ').map(part => part.trim());
     assert.equal(new Set(parts).size, parts.length, metric.id + ': ' + shown);

@@ -27,13 +27,16 @@ test('snapshots use December and December data does not leak across reports', ()
 
 test('annual values, explicit No, people counts and decimal derived quantities', () => {
   const report = createReport(catalog.metrics,[
-    metric('advocacy_reach',0,11),metric('channel_0_used',0,0),metric('beneficiary_people',1,2),metric('beneficiary_people',12,3),
+    metric('advocacy_reach',0,11),metric('channel_0_used',0,0),metric('beneficiary_people',0,5),
     metric('recycle_0',1,1.25),metric('recycle_1',2,2.5),metric('volunteer_age_0_male',1,4),metric('volunteer_age_1_male',12,5),
   ]);
   assert.equal(report.result('advocacy_reach',5).value,11);
   const flag = catalog.metrics.find((entry: {id: string}) => entry.id === 'channel_0_used');
   assert.equal(display(flag,report.result(flag.id,5).value),'No');
+  // People count once for the whole year: the annual value reads on the
+  // full-year view (and on any month view), and monthly rows do not exist.
   assert.equal(report.result('beneficiary_people',0).value,5);
+  assert.equal(report.result('beneficiary_people',5).value,5);
   assert.deepEqual(report.result('recyclables_collected',0),{value:3.75,known:2,expected:72});
   assert.equal(report.result('volunteer_male',0).value,9);
   assert.equal(report.result('volunteer_male',12).value,5);
