@@ -15,7 +15,7 @@
 // here it means visits. The overrides below name each figure by what
 // it counts: attendance entries count every visit (one person at ten
 // sessions counts ten times); unique people and outreach count each
-// person once per month. They need the metric id, because the label
+// person once for the whole year. They need the metric id, because the label
 // alone cannot tell attendance apart from people; without an id the
 // generic clean-up below still applies.
 
@@ -23,7 +23,7 @@ const ageBands = ['Children 0-14', 'Youth 15-35', 'Adults 36-49', 'Young Seniors
 
 const countBasis: Record<string, {headline: string; short: string}> = {
   outreach: {
-    headline: 'Unique people reached (outreach) — each person counted once per month',
+    headline: 'Unique people reached (outreach) — each person counted once for the whole year',
     short: 'Unique people reached (outreach)',
   },
   beneficiary_attendance: {
@@ -31,7 +31,7 @@ const countBasis: Record<string, {headline: string; short: string}> = {
     short: 'Attendance entries',
   },
   beneficiary_people: {
-    headline: 'Unique people — each person counted once per month',
+    headline: 'Unique people — each person counted once for the whole year',
     short: 'Unique people',
   },
 };
