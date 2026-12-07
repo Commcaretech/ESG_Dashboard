@@ -16,6 +16,36 @@ export type Result = {value: number | null; known: number; expected: number};
 // March. The year selector shows FY{year} for that April–March year.
 export const months = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
 export const allMonths = months.map((_, i) => i + 1);
+// Financial-year progress: months Apr–Dec belong to the financial year
+// starting that calendar year; Jan–Mar belong to the financial year
+// starting the previous calendar year (Dec 2026 → FY2026; Feb 2027 →
+// FY2026; Apr 2027 → FY2027). The dashboard's year-progress note derives
+// from this, so it follows automatically when a new financial year begins.
+const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export type YearProgress = {year: number; elapsed: string; remaining: string | null};
+function monthRange(startYear: number, startMonth: number, endYear: number, endMonth: number): string {
+  if (startYear === endYear && startMonth === endMonth) return monthNames[startMonth] + ' ' + startYear;
+  if (startYear === endYear) return monthNames[startMonth] + ' to ' + monthNames[endMonth] + ' ' + endYear;
+  return monthNames[startMonth] + ' ' + startYear + ' to ' + monthNames[endMonth] + ' ' + endYear;
+}
+export function financialYearProgress(now: Date): YearProgress {
+  const calYear = now.getFullYear();
+  const month = now.getMonth();
+  const year = month >= 3 ? calYear : calYear - 1;
+  const elapsed = monthRange(year, 3, calYear, month);
+  if (month === 2) return {year, elapsed, remaining: null};
+  const next = month + 1;
+  const remaining = monthRange(next === 12 ? calYear + 1 : calYear, next % 12, year + 1, 2);
+  return {year, elapsed, remaining};
+}
+export function isCurrentFinancialYear(year: number, now: Date): boolean {
+  return financialYearProgress(now).year === year;
+}
+export function yearProgressNote(progress: YearProgress): string {
+  const first = `FY${progress.year} is in progress — figures cover ${progress.elapsed} so far.`;
+  const second = progress.remaining ? ` ${progress.remaining} will be added as they occur.` : '';
+  return first + second + ' The volunteer snapshot is taken in March, and the people count is interim until the year ends.';
+}
 export const key = (id: string, period: number) => id + ':' + period;
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total.plus(number), new Decimal(0)).toNumber();
 
