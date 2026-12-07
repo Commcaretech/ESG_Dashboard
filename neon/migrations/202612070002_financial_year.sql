@@ -53,10 +53,23 @@ delete from public.metric_values
   where year = 2026 and period = 12 and metric_id in ('active_volunteers','volunteer_age_0_male','volunteer_age_0_female','volunteer_age_1_male','volunteer_age_1_female','volunteer_age_2_male','volunteer_age_2_female','volunteer_age_3_male','volunteer_age_3_female','volunteer_age_4_male','volunteer_age_4_female');
 
 -- 5. Shift Apr-Dec 2026 (periods 4-12) to periods 1-9.
---    Periods 1-3 are empty now (deleted in step 3), and each source
---    period maps to a distinct empty target (4->1, 5->2, ..., 12->9),
---    so the shift cannot collide with an existing primary key.
-update public.metric_values set period = period - 3 where year = 2026 and period between 4 and 12;
+--    A single UPDATE ... SET period = period - 3 collides: a period-12
+--    row moves onto period 9 while the old period-9 row is still there
+--    (the primary key is not deferrable, so the intermediate clash
+--    aborts the statement). Shifting out to a scratch range is not an
+--    option either: the period check (0-12) rejects it. So shift one
+--    period at a time, lowest source first: each target is empty when
+--    it is written (periods 1-3 were deleted in step 3, and each later
+--    target was vacated by an earlier step in this sequence).
+update public.metric_values set period = 1 where year = 2026 and period = 4;
+update public.metric_values set period = 2 where year = 2026 and period = 5;
+update public.metric_values set period = 3 where year = 2026 and period = 6;
+update public.metric_values set period = 4 where year = 2026 and period = 7;
+update public.metric_values set period = 5 where year = 2026 and period = 8;
+update public.metric_values set period = 6 where year = 2026 and period = 9;
+update public.metric_values set period = 7 where year = 2026 and period = 10;
+update public.metric_values set period = 8 where year = 2026 and period = 11;
+update public.metric_values set period = 9 where year = 2026 and period = 12;
 
 -- 6. Delete the annual people/outreach rows for year 2026 (both
 --    scopes). They count distinct people for Jan-Dec 2026, which

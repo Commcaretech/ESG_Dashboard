@@ -225,7 +225,7 @@ test('financial year migration remaps periods to April–March', async () => {
         values (2026,1,'community_care','${id}',${period},${value},'Test evidence')`;
     for (const [id, period, value] of [
       ['programmes',1,10],['programmes',2,20],['programmes',3,30],
-      ['programmes',4,40],['programmes',12,120],
+      ['programmes',4,40],['programmes',9,90],['programmes',12,120],
       ['volunteer_hours',1,100],['volunteer_hours',12,50],
       ['active_volunteers',12,448],
       ['volunteer_age_4_female',12,193],['volunteer_age_4_male',12,73],
@@ -235,7 +235,7 @@ test('financial year migration remaps periods to April–March', async () => {
     ] as const) await db.exec(seed(id,period,value));
     await db.exec(`insert into public.narrative_records (year,catalog_version,scope,record_type,slot,fields)
       values (2026,1,'community_care','list_1',1,'["12.5",null]')`);
-    assert.equal((await db.query('select count(*)::text as n from public.metric_values')).rows[0].n,'15');
+    assert.equal((await db.query('select count(*)::text as n from public.metric_values')).rows[0].n,'16');
 
     await db.exec(readFileSync(new URL('../neon/migrations/202612070002_financial_year.sql',import.meta.url),'utf8'));
 
@@ -245,9 +245,11 @@ test('financial year migration remaps periods to April–March', async () => {
     // Jan–Mar 2026 moved to FY2025 months 10–12.
     assert.deepEqual((await db.query("select period,value::text from public.metric_values where year=2025 order by metric_id,period")).rows,
       [{period:10,value:'10'},{period:11,value:'20'},{period:12,value:'30'},{period:10,value:'100'}]);
-    // Apr–Dec 2026 shifted to FY2026 months 1–9.
+    // Apr–Dec 2026 shifted to FY2026 months 1–9. The period-9 seed row
+    // is the collision case: a single-step shift would move the
+    // period-12 row onto it and abort on the primary key.
     assert.deepEqual((await db.query("select metric_id,period,value::text from public.metric_values where year=2026 and period<>0 order by metric_id,period")).rows,
-      [{metric_id:'programmes',period:1,value:'40'},{metric_id:'programmes',period:9,value:'120'},
+      [{metric_id:'programmes',period:1,value:'40'},{metric_id:'programmes',period:6,value:'90'},{metric_id:'programmes',period:9,value:'120'},
        {metric_id:'volunteer_hours',period:9,value:'50'}]);
     // December snapshots are deleted, not shifted; no period-12 snapshot rows remain.
     assert.equal((await db.query("select count(*)::text as n from public.metric_values where metric_id in ('active_volunteers','volunteer_age_4_female','volunteer_age_4_male')")).rows[0].n,'0');
@@ -262,7 +264,7 @@ test('financial year migration remaps periods to April–March', async () => {
     // The snapshot definitions now say year_end.
     assert.deepEqual((await db.query("select metric_id, definition->>'rule' as rule from public.metric_definitions where metric_id in ('eco_points','active_volunteers') order by metric_id")).rows,
       [{metric_id:'active_volunteers',rule:'year_end'},{metric_id:'eco_points',rule:'year_end'}]);
-    // Row counts: 15 seeded - 3 snapshots - 4 annual people = 8 left.
-    assert.equal((await db.query('select count(*)::text as n from public.metric_values')).rows[0].n,'8');
+    // Row counts: 16 seeded - 3 snapshots - 4 annual people = 9 left.
+    assert.equal((await db.query('select count(*)::text as n from public.metric_values')).rows[0].n,'9');
   } finally {await db.close();}
 });
