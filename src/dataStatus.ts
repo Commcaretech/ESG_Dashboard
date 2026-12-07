@@ -10,6 +10,9 @@
 // Only blank figures are listed. A figure that later gets a value stops
 // showing its status on screen (the tag only renders for a null value),
 // and tests/dataStatus.test.ts guards the list against going stale.
+// A metric can also be filled in one year and blank in another (the
+// volunteer snapshot is filled for FY2026 but blank for FY2025): its
+// entry exists for the blank year and renders only there.
 export type DataStatus = 'unavailable' | 'needs-input';
 export type DataStatusEntry = {status: DataStatus; reason: string};
 
@@ -30,6 +33,11 @@ const metricStatus: Record<string, DataStatusEntry> = {
   recycle_5: unavailable('No recycling weights are recorded anywhere — nothing is weighed.'),
   // No training records exist in CaritaHub at all.
   training_hours: unavailable('No training records exist in CaritaHub.'),
+  // No March snapshot exists for past years — the register keeps current
+  // status only, with no record of past status, so a past snapshot cannot
+  // be reconstructed. (The current year's snapshot is filled; the tag only
+  // renders where the value is blank.)
+  active_volunteers: unavailable('No snapshot for this year exists — the register keeps current status only, with no record of past status.'),
   // Eco activities are not recorded in any system; HQ must confirm what ran.
   eco_points: needsInput('Confirm how many collection / Eco points the centres have, or that there are none.'),
   eco_education: needsInput('Confirm what Eco-Mission educational activities ran and how many sessions.'),
@@ -45,6 +53,10 @@ for (let i = 0; i <= 8; i++) {
   metricStatus['channel_' + i + '_touchpoints'] = needsInput('Compile from comms records — no system holds it.');
   metricStatus['channel_' + i + '_reach'] = needsInput('Compile from comms records — no system holds it.');
   metricStatus['channel_' + i + '_used'] = needsInput('A quick yes/no from HQ.');
+}
+for (let i = 0; i <= 4; i++) {
+  metricStatus['volunteer_age_' + i + '_male'] = unavailable('No snapshot for this year exists — the register keeps current status only, with no record of past status.');
+  metricStatus['volunteer_age_' + i + '_female'] = unavailable('No snapshot for this year exists — the register keeps current status only, with no record of past status.');
 }
 
 export function statusForMetric(metricId: string): DataStatusEntry | undefined {
