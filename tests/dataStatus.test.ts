@@ -4,9 +4,11 @@ import {test} from 'node:test';
 import {statusForMetric, statusForRecord, statusLabel} from '../src/dataStatus.ts';
 const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
 
-// The 37 editable figures that hold live values (4 Dec 2026). If one of
-// these is ever filled, its status entry must be removed from dataStatus.ts
-// — this test fails until it is.
+// The 37 editable figures that hold live values (7 Dec 2026). A figure in
+// this set that is filled in EVERY year must have no status entry in
+// dataStatus.ts — this test fails until it is removed. Eleven of them are
+// snapshots (see yearScopedBlank below): filled for FY2026 but blank for
+// FY2025, so they keep a status entry for the blank year.
 const filled = new Set([
   'programmes',
   'beneficiary_attendance','beneficiary_attendance_male','beneficiary_attendance_female',
@@ -23,21 +25,46 @@ const filled = new Set([
   'volunteer_age_4_male','volunteer_age_4_female',
 ]);
 
-test('every blank editable figure carries a data status, and no filled one does', () => {
+// The snapshot figures: filled for FY2026 (the December 2026 interim
+// snapshot) but blank for FY2025 — no March 2026 snapshot exists, and the
+// register keeps current status only, so it cannot be reconstructed. Their
+// status entries exist for the FY2025 blank; the dashboard renders the tag
+// only where the value is null, so FY2026 shows no tag. This is the ONLY
+// exception to "no filled metric is mapped", and it is bounded to exactly
+// these eleven metrics with the snapshot reason below.
+const yearScopedBlank = new Set([
+  'active_volunteers',
+  'volunteer_age_0_male','volunteer_age_0_female','volunteer_age_1_male','volunteer_age_1_female',
+  'volunteer_age_2_male','volunteer_age_2_female','volunteer_age_3_male','volunteer_age_3_female',
+  'volunteer_age_4_male','volunteer_age_4_female',
+]);
+
+test('every blank editable figure carries a data status, and no always-filled one does', () => {
   const editable = catalog.metrics.filter((m: {depends?: string[] | null}) => !m.depends);
   const blank = editable.filter((m: {id: string}) => !filled.has(m.id));
-  // 42 blank editable figures: 7 with no source, 35 needing HQ input.
+  // 42 never-filled editable figures: 7 with no source, 35 needing HQ input.
   assert.equal(blank.length,42);
   for (const metric of blank) {
     const entry = statusForMetric(metric.id);
     assert.ok(entry, metric.id + ' has no data status');
     assert.ok(entry!.reason.length > 10, metric.id + ': reason is too short to explain the blank');
   }
-  const unavailable = blank.filter((m: {id: string}) => statusForMetric(m.id)?.status === 'unavailable');
+  // The 11 snapshot figures are blank for FY2025 only: each must be
+  // mapped 'unavailable' with the snapshot reason.
+  for (const id of yearScopedBlank) {
+    const entry = statusForMetric(id);
+    assert.ok(entry, id + ' has no data status for its blank year');
+    assert.equal(entry!.status,'unavailable',id + ': the past snapshot cannot be reconstructed');
+    assert.match(entry!.reason,/No snapshot for this year exists/);
+  }
+  const unavailable = editable.filter((m: {id: string}) => statusForMetric(m.id)?.status === 'unavailable');
   assert.deepEqual(unavailable.map((m: {id: string}) => m.id).sort(),
-    ['recycle_0','recycle_1','recycle_2','recycle_3','recycle_4','recycle_5','training_hours']);
+    ['active_volunteers','recycle_0','recycle_1','recycle_2','recycle_3','recycle_4','recycle_5','training_hours',
+     'volunteer_age_0_female','volunteer_age_0_male','volunteer_age_1_female','volunteer_age_1_male',
+     'volunteer_age_2_female','volunteer_age_2_male','volunteer_age_3_female','volunteer_age_3_male',
+     'volunteer_age_4_female','volunteer_age_4_male']);
   for (const metric of editable) {
-    if (filled.has(metric.id)) assert.equal(statusForMetric(metric.id),undefined,metric.id + ' is filled but still mapped');
+    if (filled.has(metric.id) && !yearScopedBlank.has(metric.id)) assert.equal(statusForMetric(metric.id),undefined,metric.id + ' is filled but still mapped');
   }
   assert.equal(statusForMetric('programmes'),undefined);
   assert.equal(statusLabel('unavailable'),'No source');
