@@ -8,7 +8,7 @@ import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotal
 import {displayLabel, displayUnit} from './displayLabel';
 import {statusForMetric, statusForRecord, statusLabel} from './dataStatus';
 import {SettingsPanel} from './Settings';
-import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
+import {allMonths, createReport, csv, display, financialYearProgress, hasChartData, isCurrentFinancialYear, key, months, yearProgressNote, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
 const metrics: Metric[] = catalog.metrics;
 const definitions: RecordDefinition[] = catalog.records;
@@ -94,6 +94,8 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
   const report = useMemo(() => createReport(metrics, data?.values ?? []), [data]);
   const narrativeIndex = useMemo(() => new Map(data?.narratives.map(row => [key(row.record_type, row.slot),row])), [data]);
   const periodLabel = period ? months[period-1] : 'Full year';
+  const now = new Date();
+  const progress = financialYearProgress(now);
   const total = isTotalView(centre);
   const canLoad = years?.some(y => y.year === year && y.catalog_version === catalog.version);
 
@@ -271,6 +273,7 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
         </div>
         {total && <p className="notice">Total adds Bukit Batok and Nanyang together. Enter or import figures in a centre view — Total figures cannot be edited here.</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
+        {isCurrentFinancialYear(year, now) && <p className="notice">{yearProgressNote(progress)}</p>}
         {error ? <p className="notice" role="alert">The report could not be loaded. Check your connection or try reloading.</p>
           : years && !canLoad ? <p className="notice">This financial year has no accessible reporting catalog.</p>
           : !ready ? <div className="empty-state" role="status"><p>Loading your report…</p></div>

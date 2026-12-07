@@ -1,10 +1,28 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createReport,csv,display,hasChartData,type MetricValue} from '../src/report.ts';
+import {createReport,csv,display,financialYearProgress,hasChartData,isCurrentFinancialYear,yearProgressNote,type MetricValue} from '../src/report.ts';
 const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
 const metric = (metric_id: string, period: number, value: number | null): MetricValue =>
   ({metric_id,period,value,source:'Test evidence',remarks:'',updated_at:''});
+
+test('financial-year progress derives the FY and the months covered', () => {
+  assert.deepEqual(financialYearProgress(new Date(2026, 11, 7)), {year: 2026, elapsed: 'April to December 2026', remaining: 'January to March 2027'});
+  assert.deepEqual(financialYearProgress(new Date(2027, 1, 15)), {year: 2026, elapsed: 'April 2026 to February 2027', remaining: 'March 2027'});
+  assert.deepEqual(financialYearProgress(new Date(2027, 3, 1)), {year: 2027, elapsed: 'April 2027', remaining: 'May 2027 to March 2028'});
+  assert.deepEqual(financialYearProgress(new Date(2026, 2, 31)), {year: 2025, elapsed: 'April 2025 to March 2026', remaining: null});
+});
+
+test('the year-progress note reads from the helper and only shows for the current FY', () => {
+  const current = financialYearProgress(new Date(2026, 11, 7));
+  assert.equal(yearProgressNote(current), 'FY2026 is in progress — figures cover April to December 2026 so far. January to March 2027 will be added as they occur. The volunteer snapshot is taken in March, and the people count is interim until the year ends.');
+  assert.equal(isCurrentFinancialYear(2026, new Date(2026, 11, 7)), true);
+  assert.equal(isCurrentFinancialYear(2025, new Date(2026, 11, 7)), false);
+  assert.equal(isCurrentFinancialYear(2026, new Date(2027, 1, 15)), true);
+  assert.equal(isCurrentFinancialYear(2027, new Date(2027, 1, 15)), false);
+  // In March the year is complete, so the note drops its middle sentence.
+  assert.equal(yearProgressNote(financialYearProgress(new Date(2026, 2, 31))), 'FY2025 is in progress — figures cover April 2025 to March 2026 so far. The volunteer snapshot is taken in March, and the people count is interim until the year ends.');
+});
 
 test('missing, explicit zero, partial and selected month', () => {
   const report = createReport(catalog.metrics,[metric('programmes',1,0),metric('programmes',2,null),metric('programmes',3,7)]);
