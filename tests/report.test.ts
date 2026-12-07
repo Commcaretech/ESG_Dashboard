@@ -15,7 +15,7 @@ test('missing, explicit zero, partial and selected month', () => {
   assert.equal(display(catalog.metrics[0],null),'—');
 });
 
-test('snapshots use December and December data does not leak across reports', () => {
+test('snapshots use March and March data does not leak across reports', () => {
   for (const id of ['active_volunteers','eco_points']) {
     assert.equal(createReport(catalog.metrics,[metric(id,11,5)]).result(id,0).value,null);
     const newYear = createReport(catalog.metrics,[metric(id,1,11),metric(id,12,0)]);
@@ -46,15 +46,15 @@ test('annual values, explicit No, people counts and decimal derived quantities',
 });
 
 test('a ratio uses the months with data', () => {
-  // The volunteer age split is a December snapshot by design, so its
-  // Female % rows must compute on the full-year view from December alone.
+  // The volunteer age split is a March snapshot by design, so its
+  // Female % rows must compute on the full-year view from March alone.
   const snapshot = createReport(catalog.metrics,[
     metric('volunteer_age_4_female',12,193),metric('volunteer_age_4_male',12,73),
   ]);
   const fullYear = snapshot.result('volunteer_age_4_female_pct',0).value;
   assert.ok(fullYear !== null && Math.abs(fullYear - 193 / 266 * 100) < 1e-9);
-  const december = snapshot.result('volunteer_age_4_female_pct',12).value;
-  assert.ok(december !== null && Math.abs(december - 193 / 266 * 100) < 1e-9);
+  const march = snapshot.result('volunteer_age_4_female_pct',12).value;
+  assert.ok(march !== null && Math.abs(march - 193 / 266 * 100) < 1e-9);
   // No inputs at all still gives no ratio.
   assert.equal(createReport(catalog.metrics,[]).result('volunteer_age_4_female_pct',0).value,null);
   // A ratio with only some months uses the months it has.

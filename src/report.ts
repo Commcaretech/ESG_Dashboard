@@ -12,7 +12,9 @@ export type Provenance = {source: string; remarks: string; updated_at: string};
 export type MetricValue = Provenance & {metric_id: string; period: number; value: number | null; scope?: string};
 export type Narrative = Provenance & {record_type: string; slot: number; fields: (string | null)[]; scope?: string};
 export type Result = {value: number | null; known: number; expected: number};
-export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Periods follow the financial year: period 1 is April, period 12 is
+// March. The year selector shows FY{year} for that April–March year.
+export const months = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
 export const allMonths = months.map((_, i) => i + 1);
 export const key = (id: string, period: number) => id + ':' + period;
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total.plus(number), new Decimal(0)).toNumber();
@@ -37,9 +39,9 @@ export function createReport(metrics: Metric[], input: MetricValue[]) {
       // A ratio uses the months with data, like a sum does. Requiring
       // known === expected hid every ratio whose inputs were entered for
       // only some months — including the volunteer age split, which is a
-      // December snapshot by design (complete data, not partial data), so
+      // year-end snapshot by design (complete data, not partial data), so
       // its Female % rows read "—" on the full-year view while computing
-      // fine on the December view. The coverage column beside the figure
+      // fine on the March view. The coverage column beside the figure
       // still shows how many months the inputs cover.
       const value = metric.rule === 'ratio'
         ? numerator.value !== null && denominator.value
@@ -48,7 +50,7 @@ export function createReport(metrics: Metric[], input: MetricValue[]) {
       stat = {value, known, expected};
     } else {
       const periods = metric.rule === 'annual' ? [0] : period ? [period]
-        : metric.rule === 'december' ? [12] : allMonths;
+        : metric.rule === 'year_end' ? [12] : allMonths;
       const numbers = periods.map(p => values.get(key(id, p))?.value).filter((n): n is number => typeof n === 'number');
       stat = {value: numbers.length ? sum(numbers) : null, known: numbers.length, expected: periods.length};
     }

@@ -36,6 +36,7 @@ test('migrations, report access, database validation and audit', async () => {
     await db.exec(readFileSync(new URL('../neon/migrations/202612030002_distinct_participants.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202612040001_people_once_per_year.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202612070001_settings_accounts.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070002_financial_year.sql',import.meta.url),'utf8'));
     const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
     assert.deepEqual((await db.query('select definition from public.metric_definitions order by metric_id')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.metrics].sort((a,b) => a.id < b.id ? -1 : 1));
@@ -197,5 +198,71 @@ test('centre scopes migration moves legacy data and gates the import RPC', async
     assert.deepEqual((await importRows('nanyang',[incoming('programmes',5,28)])).rows,[{saved:1}]);
     await assert.rejects(importRows('community_care',[incoming('programmes',5,28)]), /Unknown centre scope/);
     await assert.rejects(db.query("select public.import_metric_values(2026,1,'[]'::jsonb)"), /does not exist/);
+  } finally {await db.close();}
+});
+
+test('financial year migration remaps periods to April–March', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anonymous;
+      create role authenticated;
+      create schema auth;
+      grant usage on schema auth to anonymous, authenticated;
+      create function auth.user_id() returns text language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub',true),'');
+      $$;
+    `);
+    await db.exec(schemaMigration);
+    await db.exec(readFileSync(new URL('../neon/migrations/202611260002_fy2026_catalog.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202611260003_aggregate_csv_import.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612030002_distinct_participants.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612040001_people_once_per_year.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070001_settings_accounts.sql',import.meta.url),'utf8'));
+    // Calendar-year rows, as they exist in production today.
+    const seed = (id: string, period: number, value: number) =>
+      `insert into public.metric_values(year,catalog_version,scope,metric_id,period,value,source)
+        values (2026,1,'community_care','${id}',${period},${value},'Test evidence')`;
+    for (const [id, period, value] of [
+      ['programmes',1,10],['programmes',2,20],['programmes',3,30],
+      ['programmes',4,40],['programmes',12,120],
+      ['volunteer_hours',1,100],['volunteer_hours',12,50],
+      ['active_volunteers',12,448],
+      ['volunteer_age_4_female',12,193],['volunteer_age_4_male',12,73],
+      ['beneficiary_people',0,100],['outreach',0,100],
+      ['beneficiary_people_male',0,40],['outreach_age_4',0,60],
+      ['advocacy_reach',0,11],
+    ] as const) await db.exec(seed(id,period,value));
+    await db.exec(`insert into public.narrative_records (year,catalog_version,scope,record_type,slot,fields)
+      values (2026,1,'community_care','list_1',1,'["12.5",null]')`);
+    assert.equal((await db.query('select count(*)::text as n from public.metric_values')).rows[0].n,'15');
+
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070002_financial_year.sql',import.meta.url),'utf8'));
+
+    // FY2025 exists now, alongside FY2026.
+    assert.deepEqual((await db.query('select year from public.reporting_years order by year')).rows,
+      [{year:2025},{year:2026}]);
+    // Jan–Mar 2026 moved to FY2025 months 10–12.
+    assert.deepEqual((await db.query("select period,value::text from public.metric_values where year=2025 order by metric_id,period")).rows,
+      [{period:10,value:'10'},{period:11,value:'20'},{period:12,value:'30'},{period:10,value:'100'}]);
+    // Apr–Dec 2026 shifted to FY2026 months 1–9.
+    assert.deepEqual((await db.query("select metric_id,period,value::text from public.metric_values where year=2026 and period<>0 order by metric_id,period")).rows,
+      [{metric_id:'programmes',period:1,value:'40'},{metric_id:'programmes',period:9,value:'120'},
+       {metric_id:'volunteer_hours',period:9,value:'50'}]);
+    // December snapshots are deleted, not shifted; no period-12 snapshot rows remain.
+    assert.equal((await db.query("select count(*)::text as n from public.metric_values where metric_id in ('active_volunteers','volunteer_age_4_female','volunteer_age_4_male')")).rows[0].n,'0');
+    assert.equal((await db.query("select count(*)::text as n from public.metric_values where year=2026 and period=12")).rows[0].n,'0');
+    // Annual people/outreach rows are deleted; other annual rows survive.
+    assert.equal((await db.query("select count(*)::text as n from public.metric_values where year=2026 and period=0 and metric_id in ('beneficiary_people','outreach','beneficiary_people_male','outreach_age_4')")).rows[0].n,'0');
+    assert.deepEqual((await db.query("select value::text from public.metric_values where metric_id='advocacy_reach'")).rows,
+      [{value:'11'}]);
+    // Narratives are untouched, still in year 2026.
+    assert.equal((await db.query('select count(*)::text as n from public.narrative_records')).rows[0].n,'1');
+    assert.deepEqual((await db.query('select year from public.narrative_records')).rows,[{year:2026}]);
+    // The snapshot definitions now say year_end.
+    assert.deepEqual((await db.query("select metric_id, definition->>'rule' as rule from public.metric_definitions where metric_id in ('eco_points','active_volunteers') order by metric_id")).rows,
+      [{metric_id:'active_volunteers',rule:'year_end'},{metric_id:'eco_points',rule:'year_end'}]);
+    // Row counts: 15 seeded - 3 snapshots - 4 annual people = 8 left.
+    assert.equal((await db.query('select count(*)::text as n from public.metric_values')).rows[0].n,'8');
   } finally {await db.close();}
 });

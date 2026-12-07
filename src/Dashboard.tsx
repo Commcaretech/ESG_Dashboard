@@ -22,7 +22,7 @@ const overviewLabels: Record<string, string> = {
 // One line per section, so staff can tell the sections apart at a glance.
 const sectionSubtitles: Record<string, string> = {
   'Community Care': 'Programme and beneficiary figures. Attendance counts every visit; people are counted once for the whole year.',
-  Volunteers: 'Volunteers, hours and training. The active-volunteer figure is a December snapshot.',
+  Volunteers: 'Volunteers, hours and training. The active-volunteer figure is a March snapshot.',
   'Knowledge Sharing & Advocacy': 'Programmes, people reached and the channels used.',
   'Collaborative Programmes': 'Programmes delivered jointly with partners.',
   'Stakeholder Engagement': 'Annual lists of the groups Tzu Chi engages with, and how.',
@@ -133,13 +133,13 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     ]];
     for (const m of page === 'Overview' ? metrics : visible) {
       const result = report.result(m.id, period);
-      const exactPeriod = m.rule === 'annual' ? 0 : period || (m.rule === 'december' ? 12 : 0);
+      const exactPeriod = m.rule === 'annual' ? 0 : period || (m.rule === 'year_end' ? 12 : 0);
       const detail = report.values.get(key(m.id, exactPeriod));
       const annualMetric = m.rule === 'annual';
       rows.push([year,centre,m.section,m.id,m.label,annualMetric ? 'Annual' : periodLabel,null,
         m.type === 'flag' && result.value !== null ? display(m,result.value) : result.value,
         m.unit,status(result),result.known,result.expected,reference(m,period),detail?.source ?? '',detail?.remarks ?? '']);
-      if (!period && !annualMetric && !m.depends && m.rule !== 'december') {
+      if (!period && !annualMetric && !m.depends && m.rule !== 'year_end') {
         for (const month of allMonths) {
           const input = report.values.get(key(m.id,month));
           rows.push([year,centre,m.section,m.id,m.label,months[month-1],null,input?.value ?? null,m.unit,
@@ -279,7 +279,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
               const metric = metrics.find(m => m.id === id)!;
               const stat = report.result(id,period);
               return <article className="card kpi" key={id}><h2>{overviewLabels[id] ?? metric.label}</h2>
-                <strong>{display(metric,stat.value)}</strong><small>{coverage(stat)}{!period && metric.rule === 'december' ? ' · December snapshot' : ''}</small></article>;
+                <strong>{display(metric,stat.value)}</strong><small>{coverage(stat)}{!period && metric.rule === 'year_end' ? ' · March snapshot' : ''}</small></article>;
             })}</div>
             <div className="overview-grid">
               <Chart values={allMonths.map(month => report.result('programmes',month).value)} selected={period}/>
@@ -296,7 +296,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
               </section>
             </div>
           </> : <>
-            {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses December. Gender and age counts sum the months.</p>}
+            {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses March. Gender and age counts sum the months.</p>}
             {page === 'Community Care' && <p className="notice">Attendance entries count every visit — one person at 10 sessions counts 10 times. Unique people and outreach count each person once for the whole year — someone attending in January and again in March counts once. The figures answer different questions; do not add them together.</p>}
             {editor && !total && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
             {visible.length > 0 && <label className="search">Find a metric<input type="search" placeholder="Search metrics by name or group…" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
@@ -306,7 +306,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                 <th>Workbook field</th><th className="number">Value</th><th title="Recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure">Coverage</th><th>Source and remarks</th>{editor && !total && <th>Action</th>}
               </tr></thead><tbody>{filtered.filter(m => m.group === group).map(m => {
                 const stat = report.result(m.id,period);
-                const p = m.rule === 'annual' ? 0 : period || (m.rule === 'december' ? 12 : 0);
+                const p = m.rule === 'annual' ? 0 : period || (m.rule === 'year_end' ? 12 : 0);
                 const input = report.values.get(key(m.id,p));
                 const monthlySources = !period && m.rule === 'sum' && !m.depends
                   ? allMonths.flatMap(month => {
@@ -317,7 +317,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                 // "No source" (it cannot be filled) or "Needs HQ input".
                 // A filled figure never shows the tag, whatever the map says.
                 const dataStatus = stat.value === null ? statusForMetric(m.id) : undefined;
-                return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label, m.id)}<small>{displayUnit(m.unit, m.id)} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'december' && !period ? ' · December snapshot' : ''}</small></th>
+                return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label, m.id)}<small>{displayUnit(m.unit, m.id)} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'year_end' && !period ? ' · March snapshot' : ''}</small></th>
                   <td className="number">{display(m,stat.value)}{dataStatus && <><br/><small className="muted">{statusLabel(dataStatus.status)}</small></>}</td><td>{coverage(stat)}</td>
                   <td>{m.depends ? 'Calculated from workbook inputs' : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>

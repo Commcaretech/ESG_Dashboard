@@ -706,7 +706,7 @@
       "group": "Eco-Mission and Eco-Point",
       "label": "Number of collection / Eco points",
       "unit": "Number",
-      "rule": "december",
+      "rule": "year_end",
       "source": "Eco-Mission / Eco-Point records",
       "note": "",
       "cells": [
@@ -1014,7 +1014,7 @@
       "group": "Annual summary",
       "label": "Total active volunteers",
       "unit": "Number",
-      "rule": "december",
+      "rule": "year_end",
       "source": "Volunteer records",
       "note": "Non-Tzu Chi volunteers or volunteers not captured in VMS only.",
       "cells": [

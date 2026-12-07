@@ -86,14 +86,14 @@ The legacy SQL files under `supabase/migrations` remain as a reference for the s
 - Choose a financial year and **Full year** or a month. Annual inputs and records remain visible with an annual label. Only FY2026 is configured initially.
 - Choose a month to enter monthly data. Select **Enter** or **Edit**, give the aggregate and its source, then save. Use zero only when confirmed. Clear a value to mark it unavailable and add remarks if appropriate. Sign out when you finish on a shared browser.
 - Use **Annual records** for reporting details, highlights, material topics, partnership and stakeholder lists, and sign-off. Record approval only after it occurs. Keep member names, IDs and individual records out of ESGHub. The workbook separately has fields for the names of staff who sign off.
-- **Export CSV** exports the current section or all sections from **Overview**. A full-year CSV includes monthly inputs and provenance for summed fields, December provenance for snapshots, and annual records. Treat downloads as internal reporting data.
+- **Export CSV** exports the current section or all sections from **Overview**. A full-year CSV includes monthly inputs and provenance for summed fields, March provenance for snapshots, and annual records. Treat downloads as internal reporting data.
 
 ## Workbook mapping
 
 The application catalog is [src/catalog.json](src/catalog.json). The second migration seeds those same definitions, including exact editable and result cells, units, source or remarks cells where applicable, calculation rules and scope.
 
 - Full-year totals sum available inputs and show **Partial** when coverage is incomplete. With no inputs, the value is blank. Volunteer percentages require complete inputs and a non-zero denominator.
-- Community Care C49 and Volunteers C9 use December. Volunteers Q9 also sums the months, but C9 is the FY reporting field. Volunteer gender and age rollups follow their separate monthly sum formulas.
+- Community Care C49 and Volunteers C9 use March (the financial year-end snapshot). Volunteers Q9 also sums the months, but C9 is the FY reporting field. Volunteer gender and age rollups follow their separate monthly sum formulas.
 - Community Care C12 and its gender and age fields sum monthly people counts. These counts cannot establish an annual distinct total. Outreach and beneficiary headcount are separate measures.
 - Community Care row 20 is an unlabelled mixed-measure subtotal across outreach and beneficiary series. It is excluded pending clarification. Rows 54 and 64 show the same recyclable quantity in their respective sections.
 - Knowledge Sharing & Advocacy C14:C22 stores Yes/No independently of reach and touchpoints. The workbook contained no verified reporting figures in the mapped inputs. Guidance, examples, numbering and cached formula zeroes are excluded from data. Use blank values with remarks in ESGHub. Confirm formal Excel submission conventions with HQ.
