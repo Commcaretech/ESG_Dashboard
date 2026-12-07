@@ -349,7 +349,7 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
                 // inputs are blank, so it is tagged the same way.
                 const dataStatus = stat.value === null ? statusForMetric(m.id) ?? (m.depends ? statusForCalculatedBlank() : undefined) : undefined;
                 return <tr key={m.id} className={m.depends ? 'row-calculated' : undefined}><th scope="row">{displayLabel(m.label, m.id)}<small>{displayUnit(m.unit, m.id)} · {reference(m,period)}{m.rule === 'annual' ? ' · Annual' : m.rule === 'year_end' && !period ? ' · ' + snapshotLabel(isCurrentFinancialYear(year, now)) : ''}</small></th>
-                  <td className="number">{display(m,stat.value)}{dataStatus && <><br/><small className="muted">{statusLabel(dataStatus.status)}</small></>}</td>{showCoverage && <td>{coverage(stat)}</td>}
+                  <td className="number">{display(m,stat.value)}{dataStatus && <><br/><small className="muted">{statusLabel(dataStatus.status)}</small></>}</td>{showCoverage && <td className="coverage">{coverage(stat)}</td>}
                   <td>{m.depends ? (dataStatus?.reason ?? 'Calculated from workbook inputs') : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>
                     : <>{input?.source || dataStatus?.reason || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>

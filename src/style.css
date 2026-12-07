@@ -323,7 +323,13 @@ thead th {
 }
 tbody th { width: 34%; font-weight: 650 }
 tbody th small { display: block; font-weight: 400; color: var(--muted); margin-top: .15rem }
-.section-card tbody td:nth-child(3) { white-space: nowrap }
+/* The Coverage cell must not wrap ("Partial 9/12" on one line). This is
+   scoped to the cell's class, not its position: the Coverage column is
+   conditional (hidden when coverage counts are off), so a positional
+   selector such as td:nth-child(3) would land on the Source cell when the
+   column is hidden — forcing the long source text onto one line, squeezing
+   the field column and pushing the source off the edge of the table. */
+.section-card tbody td.coverage { white-space: nowrap }
 td small, th small { display: block; font-weight: 400 }
 td.number, th.number { text-align: right; font-variant-numeric: tabular-nums }
 td.number { width: 11%; min-width: 4.5rem; font-weight: 650 }
