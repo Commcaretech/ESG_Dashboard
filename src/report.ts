@@ -44,7 +44,21 @@ export function isCurrentFinancialYear(year: number, now: Date): boolean {
 export function yearProgressNote(progress: YearProgress): string {
   const first = `FY${progress.year} is in progress — figures cover ${progress.elapsed} so far.`;
   const second = progress.remaining ? ` ${progress.remaining} will be added as they occur.` : '';
-  return first + second + ' The volunteer snapshot is taken in March, and the people count is interim until the year ends.';
+  return first + second + ' The volunteer snapshot is interim until March, and the people count is interim until the year ends.';
+}
+// How the active-volunteer figure is labelled: the March snapshot for a
+// completed year, an interim snapshot for the year in progress (the
+// December snapshot, replaced by the March snapshot when the year ends).
+export function snapshotLabel(currentYear: boolean): string {
+  return currentYear ? 'Interim snapshot' : 'March snapshot';
+}
+// People or entries with no recorded gender: the headline total minus the
+// male and female splits. Null when any of the three is blank (there is
+// nothing to compare) or when the splits already sum to the headline.
+export function genderGap(headline: number | null, male: number | null, female: number | null): number | null {
+  if (headline === null || male === null || female === null) return null;
+  const gap = headline - male - female;
+  return gap > 0 ? gap : null;
 }
 export const key = (id: string, period: number) => id + ':' + period;
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total.plus(number), new Decimal(0)).toNumber();
@@ -73,9 +87,17 @@ export function createReport(metrics: Metric[], input: MetricValue[]) {
       // its Female % rows read "—" on the full-year view while computing
       // fine on the March view. The coverage column beside the figure
       // still shows how many months the inputs cover.
+      // Both parts zero means the band is empty (no volunteers in it at
+      // all), so the share is 0% — not missing data. This follows the same
+      // months-with-data rule as every other ratio: a part with no value
+      // contributes nothing, so a zero total here means the months with
+      // data add up to zero.
       const value = metric.rule === 'ratio'
-        ? numerator.value !== null && denominator.value
-          ? numerator.value / denominator.value * 100 : null
+        ? numerator.value !== null && denominator.value !== null
+          ? denominator.value === 0
+            ? numerator.value === 0 ? 0 : null
+            : numerator.value / denominator.value * 100
+          : null
         : known ? sum(parts.map(part => part.value ?? 0)) : null;
       stat = {value, known, expected};
     } else {
@@ -93,6 +115,12 @@ export function createReport(metrics: Metric[], input: MetricValue[]) {
 export function display(metric: Metric, value: number | null) {
   if (value === null) return '—';
   if (metric.type === 'flag') return value === 1 ? 'Yes' : 'No';
+  // Volunteer hours are recorded to two decimals but shown rounded to the
+  // nearest whole hour (display only — the stored values keep their
+  // decimals, and the export keeps them too). Round the exact value at
+  // render time, so a displayed total is the rounded exact total, not the
+  // sum of rounded months.
+  if (metric.id === 'volunteer_hours') value = Math.round(value);
   return value.toLocaleString('en-SG', {maximumFractionDigits: metric.unit === '%' ? 2 : 15}) + (metric.unit === '%' ? '%' : '');
 }
 
