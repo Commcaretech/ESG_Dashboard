@@ -20,6 +20,7 @@ test('migrations, report access, database validation and audit', async () => {
   const viewer = '00000000-0000-4000-8000-000000000002';
   const unapproved = '00000000-0000-4000-8000-000000000003';
   const stranger = '00000000-0000-4000-8000-000000000004';
+  const admin = '00000000-0000-4000-8000-000000000005';
   try {
     await db.exec(`
       create role anonymous;
@@ -37,12 +38,16 @@ test('migrations, report access, database validation and audit', async () => {
     await db.exec(readFileSync(new URL('../neon/migrations/202612040001_people_once_per_year.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202612070001_settings_accounts.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202612070002_financial_year.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070003_roles_admin_create.sql',import.meta.url),'utf8'));
     const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
     assert.deepEqual((await db.query('select definition from public.metric_definitions order by metric_id')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.metrics].sort((a,b) => a.id < b.id ? -1 : 1));
     assert.deepEqual((await db.query('select definition from public.narrative_definitions order by record_type')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.records].sort((a,b) => a.id < b.id ? -1 : 1));
-    await db.exec(`insert into public.user_profiles values ('${editor}','editor','editor@tzuchi.org.sg'),('${viewer}','viewer','viewer@tzuchi.org.sg')`);
+    await db.exec(`insert into public.user_profiles (user_id,role,email,name,invited_role) values
+      ('${admin}','admin','admin@tzuchi.org.sg','Amy Admin',null),
+      ('${editor}','editor','editor@tzuchi.org.sg','Edith Editor',null),
+      ('${viewer}','viewer','viewer@tzuchi.org.sg','Victor Viewer',null)`);
     const read = 'select * from public.metric_values';
     const add = (id: string, period: number, value: number | null, source = 'Test evidence') =>
       `insert into public.metric_values(year,catalog_version,scope,metric_id,period,value,source)
@@ -67,20 +72,27 @@ test('migrations, report access, database validation and audit', async () => {
       values (2026,1,'community_care','list_1',1,'["12.5",null]')`);
     await assert.rejects(db.exec(`update public.narrative_records set fields='["12.5","changed"]'`), /Fixed workbook field/);
     await assert.rejects(db.exec(`update public.narrative_records set fields='["-10",null]'`), /Invalid field/);
-    // Editors manage accounts: promoting the viewer succeeds, demoting
-    // themself is refused by row-level security, and a viewer cannot change
-    // any role.
+    // Admins manage accounts: promoting the viewer succeeds, demoting
+    // themself is refused by row-level security, and an editor cannot change
+    // or remove any account. (An RLS "using" refusal skips the row instead
+    // of raising, so the editor checks assert the unchanged value, not a
+    // rejection.)
+    await role(admin);
     await db.exec(`update public.user_profiles set role='editor' where user_id='${viewer}'`);
     assert.equal((await db.query(`select role from public.user_profiles where user_id='${viewer}'`)).rows[0].role,'editor');
     await db.exec(`update public.user_profiles set role='viewer' where user_id='${viewer}'`);
-    await assert.rejects(db.exec(`update public.user_profiles set role='viewer' where user_id='${editor}'`), /row-level security/);
-    // An editor cannot remove themself either: the delete matches no row.
-    await db.exec(`delete from public.user_profiles where user_id='${editor}'`);
-    assert.equal((await db.query(`select count(*)::text as n from public.user_profiles where user_id='${editor}'`)).rows[0].n,'1');
+    await assert.rejects(db.exec(`update public.user_profiles set role='editor' where user_id='${admin}'`), /row-level security/);
+    // An admin cannot remove themself either: the delete matches no row.
+    await db.exec(`delete from public.user_profiles where user_id='${admin}'`);
+    assert.equal((await db.query(`select count(*)::text as n from public.user_profiles where user_id='${admin}'`)).rows[0].n,'1');
+    await role(editor);
+    await db.exec(`update public.user_profiles set role='admin' where user_id='${viewer}'`);
+    await db.exec(`delete from public.user_profiles where user_id='${viewer}'`);
+    // Verify as the admin: an editor cannot even list other accounts.
+    await role(admin);
+    assert.equal((await db.query(`select role from public.user_profiles where user_id='${viewer}'`)).rows[0].role,'viewer');
+    assert.equal((await db.query(`select count(*)::text as n from public.user_profiles where user_id='${viewer}'`)).rows[0].n,'1');
     await role(viewer);
-    // A viewer cannot change any role: the update matches no row, so the
-    // role stays as it was. (An RLS "using" refusal skips the row instead
-    // of raising, so this asserts the unchanged value, not a rejection.)
     await db.exec(`update public.user_profiles set role='editor' where user_id='${viewer}'`);
     assert.equal((await db.query(`select role from public.user_profiles where user_id='${viewer}'`)).rows[0].role,'viewer');
     await assert.rejects(db.exec('select * from public.change_audit'), /permission denied/);
@@ -101,10 +113,18 @@ test('migrations, report access, database validation and audit', async () => {
     await role(unapproved);
     await assert.rejects(db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}','second@tzuchi.org.sg','viewer')`), /row-level security/);
     await assert.rejects(db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}',null,'pending')`), /row-level security/);
-    await db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}','new@tzuchi.org.sg','pending')`);
-    // The editor approves the pending account as a viewer, and it can read.
-    await role(editor);
-    await db.exec(`update public.user_profiles set role='viewer' where user_id='${unapproved}'`);
+    // A self-sign-up may record the role they were invited as, but no
+    // other role: 'pending' is not an invited role.
+    await db.exec(`insert into public.user_profiles (user_id,email,role,invited_role) values ('${unapproved}','new@tzuchi.org.sg','pending','editor')`);
+    assert.equal((await db.query(`select invited_role from public.user_profiles where user_id='${unapproved}'`)).rows[0].invited_role,'editor');
+    await db.exec('reset role');
+    await db.exec(`delete from public.user_profiles where user_id='${unapproved}'`);
+    await role(unapproved);
+    await assert.rejects(db.exec(`insert into public.user_profiles (user_id,email,role,invited_role) values ('${unapproved}','new@tzuchi.org.sg','pending','pending')`), /row-level security|violates check/);
+    await db.exec(`insert into public.user_profiles (user_id,email,role,invited_role) values ('${unapproved}','new@tzuchi.org.sg','pending','editor')`);
+    // The admin approves the pending account as its invited role, and it can read.
+    await role(admin);
+    await db.exec(`update public.user_profiles set role='editor' where user_id='${unapproved}'`);
     await role(unapproved);
     assert.equal((await db.query(read)).rows.length,4);
     await db.exec('reset role');
@@ -134,6 +154,31 @@ test('migrations, report access, database validation and audit', async () => {
   } finally {await db.close();}
 });
 
+
+test('roles migration promotes existing editors to admin', async () => {
+  const db = new PGlite();
+  const editor = '00000000-0000-4000-8000-000000000001';
+  try {
+    await db.exec(`
+      create role anonymous;
+      create role authenticated;
+      create schema auth;
+      grant usage on schema auth to anonymous, authenticated;
+      create function auth.user_id() returns text language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub',true),'');
+      $$;
+    `);
+    await db.exec(schemaMigration);
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070001_settings_accounts.sql',import.meta.url),'utf8'));
+    await db.exec(`insert into public.user_profiles (user_id,role,email) values ('${editor}','editor','editor@tzuchi.org.sg')`);
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070003_roles_admin_create.sql',import.meta.url),'utf8'));
+    assert.equal((await db.query(`select role from public.user_profiles where user_id='${editor}'`)).rows[0].role,'admin');
+    assert.deepEqual((await db.query(`select column_name from information_schema.columns where table_schema='public' and table_name='user_profiles' and column_name in ('name','invited_role') order by column_name`)).rows,
+      [{column_name:'invited_role'},{column_name:'name'}]);
+    assert.deepEqual((await db.query(`select policyname from pg_policies where tablename='user_profiles' order by policyname`)).rows.map((r: {policyname: string}) => r.policyname),
+      ['admin_delete_profiles','admin_insert_profiles','admin_profiles','admin_update_profiles','self_profile','self_register']);
+  } finally {await db.close();}
+});
 
 test('centre scopes migration moves legacy data and gates the import RPC', async () => {
   const db = new PGlite();
