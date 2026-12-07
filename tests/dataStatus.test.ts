@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {statusForMetric, statusForRecord, statusLabel} from '../src/dataStatus.ts';
+import {statusForCalculatedBlank, statusForMetric, statusForRecord, statusLabel} from '../src/dataStatus.ts';
 const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
 
 // The 37 editable figures that hold live values (7 Dec 2026). A figure in
@@ -69,6 +69,17 @@ test('every blank editable figure carries a data status, and no always-filled on
   assert.equal(statusForMetric('programmes'),undefined);
   assert.equal(statusLabel('unavailable'),'No source');
   assert.equal(statusLabel('needs-input'),'Needs HQ input');
+});
+
+test('a blank calculated figure is tagged No source', () => {
+  // Calculated totals are not in the metric map (they are not editable),
+  // so they get their tag from the generic rule instead: blank because
+  // their inputs are blank. A filled calculated figure never shows it —
+  // the dashboard only applies the tag to a null value.
+  assert.deepEqual(statusForCalculatedBlank(),{status:'unavailable',reason:'Calculated from blank inputs.'});
+  assert.equal(statusLabel(statusForCalculatedBlank().status),'No source');
+  assert.equal(statusForMetric('recyclables_collected'),undefined);
+  assert.equal(statusForMetric('recyclables_total'),undefined);
 });
 
 test('every annual record carries a data status', () => {

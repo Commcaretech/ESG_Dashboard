@@ -12,7 +12,7 @@ function temporaryPassword() {
   return [...bytes].map(b => alphabet[b % alphabet.length]).join('');
 }
 
-export function SettingsPanel({client, notify}: {client: ReportingClient; notify: (message: string) => void}) {
+export function SettingsPanel({client, notify, showCoverage, onShowCoverage}: {client: ReportingClient; notify: (message: string) => void; showCoverage: boolean; onShowCoverage: (value: boolean) => void}) {
   const {data: session} = client.auth.useSession();
   const currentUserId = session?.user.id;
   const [accounts, setAccounts] = useState<Account[]>();
@@ -115,6 +115,10 @@ export function SettingsPanel({client, notify}: {client: ReportingClient; notify
   if (loadError) return <p className="notice" role="alert">Accounts could not be loaded. Check that the Settings migration is installed, then reload.</p>;
   if (!accounts) return <div className="empty-state" role="status"><p>Loading accounts…</p></div>;
   return <>
+    <section className="card section-card"><h2>Display</h2>
+      <label><input type="checkbox" checked={showCoverage} onChange={event => onShowCoverage(event.target.checked)}/> Show coverage counts</label>
+      <p className="muted">Coverage counts — Partial 9/12, Reported, 97/223 — appear beside figures, on the overview cards and in the sidebar. They are hidden by default; turn them on to see how much of the report is recorded. The setting resets to hidden when the page is reloaded.</p>
+    </section>
     <section className="card section-card"><h2>Create an account</h2>
       <p className="muted">The new person sets their own password from an emailed link. They appear below as waiting for approval, with the role you chose — approve them to let them in.</p>
       <form onSubmit={event => {void createAccount(event);}}>

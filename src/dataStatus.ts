@@ -63,6 +63,14 @@ export function statusForMetric(metricId: string): DataStatusEntry | undefined {
   return metricStatus[metricId];
 }
 
+// A calculated figure (a sum or ratio of other figures) that is blank
+// because its inputs are blank: it has no source of its own. Only the
+// dashboard applies this, for a null calculated value — a filled
+// calculated figure never shows the tag.
+export function statusForCalculatedBlank(): DataStatusEntry {
+  return unavailable('Calculated from blank inputs.');
+}
+
 const recordStatus: Record<string, DataStatusEntry> = {
   list_0: needsInput('Descriptions and outcomes need HQ wording.'),
   list_1: needsInput('HQ finance to supply the amount and a brief description.'),

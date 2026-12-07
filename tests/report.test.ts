@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createReport,csv,display,financialYearProgress,hasChartData,isCurrentFinancialYear,yearProgressNote,type MetricValue} from '../src/report.ts';
+import {createReport,csv,display,financialYearProgress,genderGap,hasChartData,isCurrentFinancialYear,snapshotLabel,yearProgressNote,type MetricValue} from '../src/report.ts';
 const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
 const metric = (metric_id: string, period: number, value: number | null): MetricValue =>
   ({metric_id,period,value,source:'Test evidence',remarks:'',updated_at:''});
@@ -15,13 +15,29 @@ test('financial-year progress derives the FY and the months covered', () => {
 
 test('the year-progress note reads from the helper and only shows for the current FY', () => {
   const current = financialYearProgress(new Date(2026, 11, 7));
-  assert.equal(yearProgressNote(current), 'FY2026 is in progress — figures cover April to December 2026 so far. January to March 2027 will be added as they occur. The volunteer snapshot is taken in March, and the people count is interim until the year ends.');
+  assert.equal(yearProgressNote(current), 'FY2026 is in progress — figures cover April to December 2026 so far. January to March 2027 will be added as they occur. The volunteer snapshot is interim until March, and the people count is interim until the year ends.');
   assert.equal(isCurrentFinancialYear(2026, new Date(2026, 11, 7)), true);
   assert.equal(isCurrentFinancialYear(2025, new Date(2026, 11, 7)), false);
   assert.equal(isCurrentFinancialYear(2026, new Date(2027, 1, 15)), true);
   assert.equal(isCurrentFinancialYear(2027, new Date(2027, 1, 15)), false);
   // In March the year is complete, so the note drops its middle sentence.
-  assert.equal(yearProgressNote(financialYearProgress(new Date(2026, 2, 31))), 'FY2025 is in progress — figures cover April 2025 to March 2026 so far. The volunteer snapshot is taken in March, and the people count is interim until the year ends.');
+  assert.equal(yearProgressNote(financialYearProgress(new Date(2026, 2, 31))), 'FY2025 is in progress — figures cover April 2025 to March 2026 so far. The volunteer snapshot is interim until March, and the people count is interim until the year ends.');
+});
+
+test('the snapshot label is interim for the current year, March for a completed year', () => {
+  assert.equal(snapshotLabel(true),'Interim snapshot');
+  assert.equal(snapshotLabel(false),'March snapshot');
+});
+
+test('people and entries with no recorded gender are the headline minus the splits', () => {
+  // FY2025 Bukit Batok: 1 person (gender not recorded) and 5 entries.
+  assert.equal(genderGap(2907,1988,918),1);
+  assert.equal(genderGap(96366,75334,21027),5);
+  assert.equal(genderGap(100,60,40),null);
+  assert.equal(genderGap(100,60,41),null);
+  assert.equal(genderGap(null,60,40),null);
+  assert.equal(genderGap(100,null,40),null);
+  assert.equal(genderGap(100,60,null),null);
 });
 
 test('missing, explicit zero, partial and selected month', () => {
@@ -31,6 +47,25 @@ test('missing, explicit zero, partial and selected month', () => {
   assert.deepEqual(report.result('programmes',2),{value:null,known:0,expected:1});
   assert.equal(display(catalog.metrics[0],0),'0');
   assert.equal(display(catalog.metrics[0],null),'—');
+});
+
+test('volunteer hours display rounds to the nearest whole hour', () => {
+  const hours = catalog.metrics.find((entry: {id: string}) => entry.id === 'volunteer_hours');
+  // Half-up: .5 rounds up, .9 rounds up, whole values unchanged.
+  assert.equal(display(hours,2303.50),'2,304');
+  assert.equal(display(hours,3004.50),'3,005');
+  assert.equal(display(hours,34407.50),'34,408');
+  assert.equal(display(hours,13584.90),'13,585');
+  assert.equal(display(hours,12981.00),'12,981');
+  assert.equal(display(hours,26565.90),'26,566');
+  assert.equal(display(hours,279.00),'279');
+  assert.equal(display(hours,null),'—');
+  // Display-only: the underlying value keeps its decimals, and other
+  // metrics are unaffected.
+  const report = createReport(catalog.metrics,[metric('volunteer_hours',1,2303.50),metric('volunteer_hours',2,3004.50)]);
+  assert.equal(report.result('volunteer_hours',0).value,5308);
+  assert.equal(display(hours,report.result('volunteer_hours',0).value),'5,308');
+  assert.equal(display(catalog.metrics[0],1234.5),'1,234.5');
 });
 
 test('snapshots use March and March data does not leak across reports', () => {
@@ -80,6 +115,17 @@ test('a ratio uses the months with data', () => {
     metric('volunteer_age_4_female',1,10),metric('volunteer_age_4_male',12,10),
   ]);
   assert.equal(partial.result('volunteer_age_4_female_pct',0).value,50);
+});
+
+test('a ratio with both parts zero is 0%, not missing', () => {
+  // No children volunteers at all: the 0–14 Female % is 0%, while a
+  // band with no inputs at all still reads blank.
+  const empty = createReport(catalog.metrics,[
+    metric('volunteer_age_0_female',12,0),metric('volunteer_age_0_male',12,0),
+  ]);
+  assert.equal(empty.result('volunteer_age_0_female_pct',0).value,0);
+  assert.equal(empty.result('volunteer_age_0_female_pct',12).value,0);
+  assert.equal(createReport(catalog.metrics,[]).result('volunteer_age_0_female_pct',0).value,null);
 });
 
 test('critical workbook coordinates and unique IDs', () => {
