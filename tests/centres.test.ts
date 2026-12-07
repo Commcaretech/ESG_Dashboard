@@ -59,7 +59,7 @@ test('Total aggregates follow the metric rules and derived metrics recompute', (
     value('programmes',4,113,'bukit_batok'),
     value('programmes',4,22,'nanyang'),
     value('programmes',5,126,'bukit_batok'),
-    // December snapshot: the Total December figure is the two centres added.
+    // March snapshot: the Total March figure is the two centres added.
     value('active_volunteers',12,448,'bukit_batok'),
     value('active_volunteers',12,100,'nanyang'),
     value('active_volunteers',11,50,'bukit_batok'),
