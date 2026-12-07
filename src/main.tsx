@@ -26,28 +26,31 @@ function App({client}: {client: ReportingClient}) {
   // One self-registration attempt per signed-in user, per page load, so a
   // failed insert cannot loop. A fresh sign-in tries again.
   const registerAttempted = useRef(false);
+  const registerUserId = useRef<string | undefined>(undefined);
   const userId = session?.user.id;
 
   useEffect(() => {
     if (!userId) return;
-    registerAttempted.current = false;
+    if (registerUserId.current !== userId) {registerUserId.current = userId; registerAttempted.current = false;}
     let current = true;
     const email = session?.user.email;
     client.from('user_profiles').select('role').eq('user_id', userId).maybeSingle().then(async ({data, error}) => {
       if (!current) return;
-      // No profile row yet: register as pending so an editor can see and
+      // No profile row yet: register as pending so an admin can see and
       // approve this account in Settings. This also covers accounts created
       // before the Settings section existed.
       if (!error && !data && email && !registerAttempted.current) {
         registerAttempted.current = true;
-        const {error: insertError} = await client.from('user_profiles')
-          .insert({user_id: userId, email, role: 'pending'});
-        if (current && !insertError) {setRoleAttempt(n => n + 1); return;}
+        await client.from('user_profiles')
+          .insert({user_id: userId, email, name: session?.user.name ?? null, role: 'pending'});
+        // Re-read the row: the insert may have raced with another
+        // registration of the same account, in which case it now exists.
+        if (current) {setRoleAttempt(n => n + 1); return;}
       }
       if (current) setRole({userId, value: error ? 'error' : data?.role ?? 'unapproved'});
     }, () => {if (current) setRole({userId, value: 'error'});});
     return () => {current = false;};
-  }, [client, userId, roleAttempt, session?.user.email]);
+  }, [client, userId, roleAttempt, session?.user.email, session?.user.name]);
 
   const currentRole = role?.userId === userId ? role?.value : undefined;
   async function authenticate(form: HTMLFormElement) {
@@ -105,10 +108,10 @@ function App({client}: {client: ReportingClient}) {
     }
   }
 
-  if (session && !reset && (currentRole === 'editor' || currentRole === 'viewer')) {
+  if (session && !reset && (currentRole === 'admin' || currentRole === 'editor' || currentRole === 'viewer')) {
     return <Suspense fallback={<div className="auth-shell"><p role="status">Opening ESGHub…</p></div>}>
       {message && <p className="notice" role="alert">{message}</p>}
-      <Dashboard key={session.user.id} client={client} editor={currentRole === 'editor'} signOut={signOut}/>
+      <Dashboard key={session.user.id} client={client} isAdmin={currentRole === 'admin'} canEdit={currentRole === 'editor' || currentRole === 'admin'} notify={setMessage} signOut={signOut}/>
     </Suspense>;
   }
   return <div className="auth-shell">
@@ -125,7 +128,7 @@ function App({client}: {client: ReportingClient}) {
           <button disabled={busy} onClick={signOut}>Sign out</button>
         </> : <>
           <h1>{reset ? 'Set a new password' : recovery ? 'Reset your password' : signup ? 'Create an account' : 'Sign in to ESGHub'}</h1>
-          <p className="muted">{signup ? 'New accounts wait for an editor to approve them.' : 'Private reporting workspace for approved HQ staff.'}</p>
+          <p className="muted">{signup ? 'New accounts wait for an administrator to approve them.' : 'Private reporting workspace for approved HQ staff.'}</p>
           <form onSubmit={event => {event.preventDefault(); void authenticate(event.currentTarget);}}>
             {signup && <label>Your name<input name="name" type="text" autoComplete="name" required/></label>}
             {!reset && <label>Work email<input name="email" type="email" autoComplete="email" required/></label>}

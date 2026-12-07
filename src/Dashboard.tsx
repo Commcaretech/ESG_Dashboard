@@ -77,7 +77,7 @@ function errorDetail(error: {code?: unknown; message?: unknown} | null | undefin
   return detail ? ` (${detail})` : '';
 }
 
-export function Dashboard({client, editor, signOut}: {client: ReportingClient; editor: boolean; signOut: () => void}) {
+export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: ReportingClient; isAdmin: boolean; canEdit: boolean; notify: (message: string) => void; signOut: () => void}) {
   const [page, setPage] = useState('Overview');
   const [year, setYear] = useState(2026);
   const [centre, setCentre] = useState<CentreView>('bukit_batok');
@@ -205,7 +205,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
   // previous centre's figures while the new view loads.
   const ready = data?.year === year && data?.centre === centre && !error;
   return <>
-    <header className="site-header"><Brand/><div className="header-actions"><span className="role">HQ {editor ? 'editor' : 'viewer'}</span><button onClick={signOut}>Sign out</button></div></header>
+    <header className="site-header"><Brand/><div className="header-actions"><span className="role">HQ {isAdmin ? 'admin' : canEdit ? 'editor' : 'viewer'}</span><button onClick={signOut}>Sign out</button></div></header>
     <div className={'layout' + (navCollapsed ? ' layout--nav-collapsed' : '')}>
       <nav aria-label="Reporting sections" className={navCollapsed ? 'nav--collapsed' : undefined}>
         <div className="nav-head">
@@ -232,27 +232,27 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
             {showCoverage && <span className="nav-count" aria-hidden="true">{known} / {expected}</span>}
           </button>;
         })}
-        {editor && <button className={page === 'Settings' ? 'selected' : ''} aria-current={page === 'Settings' ? 'page' : undefined}
+        {isAdmin && <button className={page === 'Settings' ? 'selected' : ''} aria-current={page === 'Settings' ? 'page' : undefined}
           title="Settings" aria-label="Settings" onClick={() => navigate('Settings')}>
           <span className="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
           <span className="nav-label">Settings</span>
         </button>}
       </nav>
       <main id="report">
-        {page === 'Settings' && editor ? <>
+        {page === 'Settings' && isAdmin ? <>
           <section className="report-intro">
             <div><p className="eyebrow">Administration</p>
               <h1>Settings</h1>
-              <p className="muted">Manage who can sign in to ESGHub and what they can do. New accounts wait here until an editor approves them.</p></div>
+              <p className="muted">Manage who can sign in to ESGHub and what they can do. New accounts wait here until an administrator approves them.</p></div>
           </section>
-          <SettingsPanel client={client}/>
+          <SettingsPanel client={client} notify={notify}/>
         </> : <>
         <section className="report-intro">
           <div><p className="eyebrow">FY{year} · {viewLabel(centre)}</p>
             <h1>{page === 'Overview' ? 'Reporting overview' : page}</h1>
             <p className="muted">{page === 'Overview' ? 'Review available ESG figures and identify gaps in the FY report.' : sectionSubtitles[page] ?? 'Review workbook fields and their supporting sources.'}</p></div>
           <div className="report-actions">
-            {editor && <button className="primary" disabled={!ready || total} title={total ? 'Choose a centre to import data' : undefined} onClick={() => setImportOpen(true)}>Import data</button>}
+            {canEdit && <button className="primary" disabled={!ready || total} title={total ? 'Choose a centre to import data' : undefined} onClick={() => setImportOpen(true)}>Import data</button>}
             <button disabled={!ready} onClick={exportReport}>Export CSV</button>
           </div>
         </section>
@@ -298,12 +298,12 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
           </> : <>
             {page === 'Volunteers' && <p className="notice">Include only non-Tzu Chi volunteers or volunteers outside VMS. The FY active volunteer figure uses March. Gender and age counts sum the months.</p>}
             {page === 'Community Care' && <p className="notice">Attendance entries count every visit — one person at 10 sessions counts 10 times. Unique people and outreach count each person once for the whole year — someone attending in January and again in March counts once. The figures answer different questions; do not add them together.</p>}
-            {editor && !total && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
+            {canEdit && !total && visible.some(m => m.rule !== 'annual' && !m.depends) && !period && <p className="notice">To enter monthly figures, choose a month in the Period selector above — the Enter button then appears on each monthly row. Annual fields can be edited here.</p>}
             {visible.length > 0 && <label className="search">Find a metric<input type="search" placeholder="Search metrics by name or group…" value={metricSearch} onChange={event => setMetricSearch(event.target.value)}/></label>}
             {visible.length > 0 && !filtered.length && <div className="empty-state" role="status"><p>No metrics match your search.</p><p className="muted">Try a different word, or clear the search to see every metric in this section.</p></div>}
             {[...new Set(filtered.map(m => m.group))].map(group => <section className="card section-card" key={group}>
               <h2>{displayLabel(group)}</h2><div className="table-wrap"><table><thead><tr>
-                <th>Workbook field</th><th className="number">Value</th><th title="Recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure">Coverage</th><th>Source and remarks</th>{editor && !total && <th>Action</th>}
+                <th>Workbook field</th><th className="number">Value</th><th title="Recorded inputs out of the inputs expected for this view — 12 for a monthly figure, 1 for an annual figure">Coverage</th><th>Source and remarks</th>{canEdit && !total && <th>Action</th>}
               </tr></thead><tbody>{filtered.filter(m => m.group === group).map(m => {
                 const stat = report.result(m.id,period);
                 const p = m.rule === 'annual' ? 0 : period || (m.rule === 'year_end' ? 12 : 0);
@@ -322,7 +322,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                   <td>{m.depends ? 'Calculated from workbook inputs' : monthlySources.length ? <details><summary>Monthly sources</summary>
                     {monthlySources.map(({month,row}) => <p key={month}><strong>{months[month-1]}</strong> {row.source} {row.remarks}</p>)}</details>
                     : <>{input?.source || dataStatus?.reason || '—'}{input?.remarks && <small>{input.remarks}</small>}</>}</td>
-                  {editor && !total && <td>{!m.depends && (period > 0 || m.rule === 'annual')
+                  {canEdit && !total && <td>{!m.depends && (period > 0 || m.rule === 'annual')
                     ? <button aria-label={'Edit ' + displayLabel(m.label, m.id)} onClick={() => setEdit({metric:m,period:p})}>{input ? 'Edit' : 'Enter'}</button>
                     : !m.depends && !period && <span className="action-hint">Select a month above</span>}</td>}
                 </tr>;
@@ -350,9 +350,9 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
                     <dl>{definition.fields.map((label,i) => <div key={label}><dt>{label}</dt><dd>{row.fields[i] ?? definition.fixed_context?.[row.slot]?.[i] ?? '—'}</dd></div>)}
                       <div><dt>Source</dt><dd>{row.source || '—'}</dd></div>
                       <div><dt>Remarks</dt><dd>{row.remarks || '—'}</dd></div></dl>
-                    {editor && !total && <button onClick={() => setEdit({definition,slot:row.slot})}>Edit entry</button>}
+                    {canEdit && !total && <button onClick={() => setEdit({definition,slot:row.slot})}>Edit entry</button>}
                   </div>)}
-                  {editor && !total && emptySlot && <button onClick={() => setEdit({definition,slot:emptySlot})}>{definition.limit === 1 ? 'Enter details' : 'Add entry'}</button>}
+                  {canEdit && !total && emptySlot && <button onClick={() => setEdit({definition,slot:emptySlot})}>{definition.limit === 1 ? 'Enter details' : 'Add entry'}</button>}
                 </details>;
               })}
             </section>
@@ -362,7 +362,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
     </div>
     {edit && <Editor target={edit} close={() => setEdit(undefined)} save={save}
       previous={'metric' in edit ? report.values.get(key(edit.metric.id,edit.period)) : narrativeIndex.get(key(edit.definition.id,edit.slot))}/>}
-    {importOpen && editor && <ImportDialog metrics={metrics} templateMetrics={visible.length ? visible : metrics}
+    {importOpen && canEdit && <ImportDialog metrics={metrics} templateMetrics={visible.length ? visible : metrics}
       year={year} period={period} scope={centre} saved={report.values} close={() => setImportOpen(false)} save={saveImport}/>}
   </>;
 }
