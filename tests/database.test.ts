@@ -19,6 +19,7 @@ test('migrations, report access, database validation and audit', async () => {
   const editor = '00000000-0000-4000-8000-000000000001';
   const viewer = '00000000-0000-4000-8000-000000000002';
   const unapproved = '00000000-0000-4000-8000-000000000003';
+  const stranger = '00000000-0000-4000-8000-000000000004';
   try {
     await db.exec(`
       create role anonymous;
@@ -34,12 +35,13 @@ test('migrations, report access, database validation and audit', async () => {
     await db.exec(readFileSync(new URL('../neon/migrations/202611260003_aggregate_csv_import.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202612030002_distinct_participants.sql',import.meta.url),'utf8'));
     await db.exec(readFileSync(new URL('../neon/migrations/202612040001_people_once_per_year.sql',import.meta.url),'utf8'));
+    await db.exec(readFileSync(new URL('../neon/migrations/202612070001_settings_accounts.sql',import.meta.url),'utf8'));
     const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
     assert.deepEqual((await db.query('select definition from public.metric_definitions order by metric_id')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.metrics].sort((a,b) => a.id < b.id ? -1 : 1));
     assert.deepEqual((await db.query('select definition from public.narrative_definitions order by record_type')).rows.map((r: {definition: unknown}) => r.definition),
       [...catalog.records].sort((a,b) => a.id < b.id ? -1 : 1));
-    await db.exec(`insert into public.user_profiles values ('${editor}','editor'),('${viewer}','viewer')`);
+    await db.exec(`insert into public.user_profiles values ('${editor}','editor','editor@tzuchi.org.sg'),('${viewer}','viewer','viewer@tzuchi.org.sg')`);
     const read = 'select * from public.metric_values';
     const add = (id: string, period: number, value: number | null, source = 'Test evidence') =>
       `insert into public.metric_values(year,catalog_version,scope,metric_id,period,value,source)
@@ -64,7 +66,22 @@ test('migrations, report access, database validation and audit', async () => {
       values (2026,1,'community_care','list_1',1,'["12.5",null]')`);
     await assert.rejects(db.exec(`update public.narrative_records set fields='["12.5","changed"]'`), /Fixed workbook field/);
     await assert.rejects(db.exec(`update public.narrative_records set fields='["-10",null]'`), /Invalid field/);
-    await assert.rejects(db.exec(`update public.user_profiles set role='editor'`), /permission denied/);
+    // Editors manage accounts: promoting the viewer succeeds, demoting
+    // themself is refused by row-level security, and a viewer cannot change
+    // any role.
+    await db.exec(`update public.user_profiles set role='editor' where user_id='${viewer}'`);
+    assert.equal((await db.query(`select role from public.user_profiles where user_id='${viewer}'`)).rows[0].role,'editor');
+    await db.exec(`update public.user_profiles set role='viewer' where user_id='${viewer}'`);
+    await assert.rejects(db.exec(`update public.user_profiles set role='viewer' where user_id='${editor}'`), /row-level security/);
+    // An editor cannot remove themself either: the delete matches no row.
+    await db.exec(`delete from public.user_profiles where user_id='${editor}'`);
+    assert.equal((await db.query(`select count(*)::text as n from public.user_profiles where user_id='${editor}'`)).rows[0].n,'1');
+    await role(viewer);
+    // A viewer cannot change any role: the update matches no row, so the
+    // role stays as it was. (An RLS "using" refusal skips the row instead
+    // of raising, so this asserts the unchanged value, not a rejection.)
+    await db.exec(`update public.user_profiles set role='editor' where user_id='${viewer}'`);
+    assert.equal((await db.query(`select role from public.user_profiles where user_id='${viewer}'`)).rows[0].role,'viewer');
     await assert.rejects(db.exec('select * from public.change_audit'), /permission denied/);
     await role(viewer);
     assert.equal((await db.query(read)).rows.length,4);
@@ -72,6 +89,23 @@ test('migrations, report access, database validation and audit', async () => {
     assert.equal((await db.query('update public.metric_values set value=9 returning value')).rows.length,0);
     await role(unapproved);
     assert.equal((await db.query(read)).rows.length,0);
+    // A new sign-up registers only themself, only as pending, with an
+    // email — and a pending account still reads nothing.
+    await db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}','new@tzuchi.org.sg','pending')`);
+    assert.equal((await db.query(read)).rows.length,0);
+    assert.equal((await db.query(`select role from public.user_profiles where user_id='${unapproved}'`)).rows[0].role,'pending');
+    await assert.rejects(db.exec(`insert into public.user_profiles (user_id,email,role) values ('${stranger}','other@tzuchi.org.sg','pending')`), /row-level security/);
+    await db.exec('reset role');
+    await db.exec(`delete from public.user_profiles where user_id='${unapproved}'`);
+    await role(unapproved);
+    await assert.rejects(db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}','second@tzuchi.org.sg','viewer')`), /row-level security/);
+    await assert.rejects(db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}',null,'pending')`), /row-level security/);
+    await db.exec(`insert into public.user_profiles (user_id,email,role) values ('${unapproved}','new@tzuchi.org.sg','pending')`);
+    // The editor approves the pending account as a viewer, and it can read.
+    await role(editor);
+    await db.exec(`update public.user_profiles set role='viewer' where user_id='${unapproved}'`);
+    await role(unapproved);
+    assert.equal((await db.query(read)).rows.length,4);
     await db.exec('reset role');
     const audit = await db.query('select actor from public.change_audit where table_name = $1',['metric_values']);
     assert.equal(audit.rows.length,4);
