@@ -7,6 +7,7 @@ import catalog from './catalog.json';
 import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreView} from './centres';
 import {displayLabel, displayUnit} from './displayLabel';
 import {statusForMetric, statusForRecord, statusLabel} from './dataStatus';
+import {SettingsPanel} from './Settings';
 import {allMonths, createReport, csv, display, hasChartData, key, months, type Metric, type MetricValue, type Narrative, type Provenance, type RecordDefinition, type Result} from './report';
 
 const metrics: Metric[] = catalog.metrics;
@@ -231,8 +232,21 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
             {showCoverage && <span className="nav-count" aria-hidden="true">{known} / {expected}</span>}
           </button>;
         })}
+        {editor && <button className={page === 'Settings' ? 'selected' : ''} aria-current={page === 'Settings' ? 'page' : undefined}
+          title="Settings" aria-label="Settings" onClick={() => navigate('Settings')}>
+          <span className="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
+          <span className="nav-label">Settings</span>
+        </button>}
       </nav>
       <main id="report">
+        {page === 'Settings' && editor ? <>
+          <section className="report-intro">
+            <div><p className="eyebrow">Administration</p>
+              <h1>Settings</h1>
+              <p className="muted">Manage who can sign in to ESGHub and what they can do. New accounts wait here until an editor approves them.</p></div>
+          </section>
+          <SettingsPanel client={client}/>
+        </> : <>
         <section className="report-intro">
           <div><p className="eyebrow">FY{year} · {viewLabel(centre)}</p>
             <h1>{page === 'Overview' ? 'Reporting overview' : page}</h1>
@@ -343,6 +357,7 @@ export function Dashboard({client, editor, signOut}: {client: ReportingClient; e
               })}
             </section>
           </>}
+        </>}
       </main>
     </div>
     {edit && <Editor target={edit} close={() => setEdit(undefined)} save={save}

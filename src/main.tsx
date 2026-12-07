@@ -1,4 +1,4 @@
-import {StrictMode, Suspense, lazy, useEffect, useState} from 'react';
+import {StrictMode, Suspense, lazy, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Brand} from './Brand';
 import {client, type ReportingClient} from './neon';
@@ -21,17 +21,33 @@ function App({client}: {client: ReportingClient}) {
   const [message, setMessage] = useState(invalidLink ? 'This link is invalid or has expired. Request a new password reset link.' : '');
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState(false);
+  const [signup, setSignup] = useState(false);
   const [roleAttempt, setRoleAttempt] = useState(0);
+  // One self-registration attempt per signed-in user, per page load, so a
+  // failed insert cannot loop. A fresh sign-in tries again.
+  const registerAttempted = useRef(false);
   const userId = session?.user.id;
 
   useEffect(() => {
     if (!userId) return;
+    registerAttempted.current = false;
     let current = true;
-    client.from('user_profiles').select('role').eq('user_id', userId).maybeSingle().then(({data, error}) => {
+    const email = session?.user.email;
+    client.from('user_profiles').select('role').eq('user_id', userId).maybeSingle().then(async ({data, error}) => {
+      if (!current) return;
+      // No profile row yet: register as pending so an editor can see and
+      // approve this account in Settings. This also covers accounts created
+      // before the Settings section existed.
+      if (!error && !data && email && !registerAttempted.current) {
+        registerAttempted.current = true;
+        const {error: insertError} = await client.from('user_profiles')
+          .insert({user_id: userId, email, role: 'pending'});
+        if (current && !insertError) {setRoleAttempt(n => n + 1); return;}
+      }
       if (current) setRole({userId, value: error ? 'error' : data?.role ?? 'unapproved'});
     }, () => {if (current) setRole({userId, value: 'error'});});
     return () => {current = false;};
-  }, [client, userId, roleAttempt]);
+  }, [client, userId, roleAttempt, session?.user.email]);
 
   const currentRole = role?.userId === userId ? role?.value : undefined;
   async function authenticate(form: HTMLFormElement) {
@@ -51,6 +67,17 @@ function App({client}: {client: ReportingClient}) {
         const {error} = await client.auth.requestPasswordReset({email, redirectTo: location.origin + '/'});
         if (error) throw error;
         setMessage('If this address has an account, check your inbox for a password reset link.');
+      } else if (signup) {
+        const name = String(fields.get('name') ?? '').trim();
+        const {data, error} = await client.auth.signUp.email({email, password, name});
+        if (error) throw error;
+        setSignup(false);
+        // A fresh session means the sign-in already happened: the role check
+        // registers this account as pending. Without one, the address needs
+        // verifying first; signing in afterwards registers it.
+        setMessage(data && 'session' in data
+          ? 'Your account is waiting for an administrator to activate it.'
+          : 'Account created. Check your inbox for a verification link, then sign in — your account waits for an administrator to activate it.');
       } else {
         const {error} = await client.auth.signIn.email({email, password, rememberMe: false});
         if (error) throw error;
@@ -92,20 +119,26 @@ function App({client}: {client: ReportingClient}) {
         session && !reset ? <>
           <h1>HQ access</h1>
           <p role="status">{currentRole === 'error' ? 'Access could not be checked.' :
+            currentRole === 'pending' ? 'Your account is waiting for activation. Ask your ESGHub administrator to approve it.' :
             currentRole === 'unapproved' ? 'Ask your ESGHub administrator to activate your account.' : 'Checking reporting permissions…'}</p>
           {currentRole === 'error' && <button onClick={() => {setRole(undefined); setRoleAttempt(n => n+1);}}>Try again</button>}
           <button disabled={busy} onClick={signOut}>Sign out</button>
         </> : <>
-          <h1>{reset ? 'Set a new password' : recovery ? 'Reset your password' : 'Sign in to ESGHub'}</h1>
-          <p className="muted">Private reporting workspace for approved HQ staff.</p>
+          <h1>{reset ? 'Set a new password' : recovery ? 'Reset your password' : signup ? 'Create an account' : 'Sign in to ESGHub'}</h1>
+          <p className="muted">{signup ? 'New accounts wait for an editor to approve them.' : 'Private reporting workspace for approved HQ staff.'}</p>
           <form onSubmit={event => {event.preventDefault(); void authenticate(event.currentTarget);}}>
+            {signup && <label>Your name<input name="name" type="text" autoComplete="name" required/></label>}
             {!reset && <label>Work email<input name="email" type="email" autoComplete="email" required/></label>}
             {(!recovery || reset) && <label>Password<input name="password" type="password"
-              minLength={reset ? 12 : undefined} maxLength={128} autoComplete={reset ? 'new-password' : 'current-password'} required/></label>}
-            <button className="primary" disabled={busy}>{busy ? 'Please wait…' : reset ? 'Save password' : recovery ? 'Send reset link' : 'Sign in'}</button>
+              minLength={reset || signup ? 12 : undefined} maxLength={128} autoComplete={reset || signup ? 'new-password' : 'current-password'} required/></label>}
+            <button className="primary" disabled={busy}>{busy ? 'Please wait…' : reset ? 'Save password' : recovery ? 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
           </form>
-          {!reset && <button className="link" disabled={busy} onClick={() => {setRecovery(!recovery); setMessage('');}}>
-            {recovery ? 'Back to sign in' : 'Forgot password?'}</button>}
+          {!reset && <>
+            <button className="link" disabled={busy} onClick={() => {setRecovery(!recovery); setSignup(false); setMessage('');}}>
+              {recovery ? 'Back to sign in' : 'Forgot password?'}</button>
+            {!recovery && <button className="link" disabled={busy} onClick={() => {setSignup(!signup); setMessage('');}}>
+              {signup ? 'Back to sign in' : 'Create an account'}</button>}
+          </>}
         </>}
       {message && <p role="status">{message}</p>}
     </div>
