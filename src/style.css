@@ -420,3 +420,47 @@ dialog::backdrop { background: #0e3029aa }
 .import-preview td:nth-child(4) { width: auto }
 .import-replace { display: flex; align-items: center; gap: .45rem; min-width: 150px }
 .import-replace input { width: auto }
+
+/* CaritaHub export mode: mode cards, column checklist, warnings,
+   confirmations and grouped preview. */
+.import-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: .75rem; margin-top: .85rem }
+.import-mode {
+  display: grid; gap: .3rem; text-align: left; align-content: start;
+  padding: .85rem; border: 1px solid #adc7bb; border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); font-weight: 400; min-height: 0;
+}
+.import-mode strong { color: var(--green-deep) }
+.import-mode span { color: var(--muted); font-size: .9rem }
+.import-mode.selected { border-color: var(--green); background: var(--green-soft); box-shadow: inset 0 0 0 1px var(--green) }
+.import-help { margin-top: .85rem; border: 1px solid var(--line); border-radius: var(--radius); padding: .65rem .85rem; background: var(--surface-warm) }
+.import-help summary { font-weight: 650; color: var(--green-deep) }
+.import-help ul { margin: .5rem 0; padding-left: 1.2rem; display: grid; gap: .35rem }
+.import-help p { color: var(--muted) }
+.import-stage { margin-top: .85rem; font-weight: 650; color: var(--green-deep) }
+.import-checklist { list-style: none; margin: .85rem 0 0; padding: 0; display: grid; gap: .35rem }
+.import-checklist li { display: flex; gap: .55rem; align-items: baseline }
+.import-checklist li > span:first-child { flex: none; width: 1.1rem; text-align: center; font-weight: 700 }
+.import-checklist li.found > span:first-child { color: var(--green) }
+.import-checklist li.missing > span:first-child { color: var(--amber) }
+.import-checklist li.missing { color: var(--muted) }
+.import-confirmations {
+  display: grid; gap: .55rem; margin-top: .85rem; padding: .75rem .85rem;
+  border: 1px solid var(--amber-line); border-radius: var(--radius); background: var(--amber-bg);
+}
+.import-confirmations label { display: flex; gap: .55rem; align-items: start; font-weight: 600 }
+.import-confirmations input { width: auto; margin-top: .2rem; flex: none }
+.import-warnings {
+  margin-top: .85rem; padding: .75rem .85rem;
+  border: 1px solid var(--amber-line); border-radius: var(--radius); background: var(--amber-bg);
+}
+.import-warnings ul { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem }
+.import-preview tr.import-group-row th {
+  background: var(--surface-tint); color: var(--green-deep);
+  font-size: 1rem; position: sticky; top: 0;
+}
+.import-preview tr.import-section-row th {
+  background: var(--surface-soft); color: #305c4e; position: sticky; top: 0;
+}
+.import-highlights { margin-top: .85rem; border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem .85rem; background: var(--surface-warm) }
+.import-highlights ol { margin: .35rem 0 .6rem; padding-left: 1.4rem; display: grid; gap: .2rem }
+.import-highlights .import-replace { margin-top: .5rem }
