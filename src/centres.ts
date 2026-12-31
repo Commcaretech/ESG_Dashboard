@@ -27,6 +27,28 @@ export function viewLabel(view: CentreView): string {
   return view === 'total' ? 'All centres (Total)' : centreLabels[view];
 }
 
+// Group fetched rows by each row's own stored scope. The import dialog
+// needs both centres' saved values whichever centre is open; grouping by
+// the row's scope (rather than by which query returned it) means a centre
+// can never silently end up with the other centre's rows, or none.
+export function rowsByCentre<T extends {scope?: string}>(rows: T[]): Record<CentreId, T[]> {
+  const grouped: Record<CentreId, T[]> = {bukit_batok: [], nanyang: []};
+  for (const row of rows) {
+    if (row.scope === 'bukit_batok' || row.scope === 'nanyang') grouped[row.scope].push(row);
+  }
+  return grouped;
+}
+
+export function metricValuesByCentre(
+  rows: MetricValue[],
+): Record<CentreId, Map<string, MetricValue>> {
+  const grouped = rowsByCentre(rows);
+  return {
+    bukit_batok: new Map(grouped.bukit_batok.map(row => [key(row.metric_id, row.period), row])),
+    nanyang: new Map(grouped.nanyang.map(row => [key(row.metric_id, row.period), row])),
+  };
+}
+
 // Human label for a stored scope value. Unknown or missing scopes fall
 // back to the raw value so a merged source line never goes blank.
 export function centreLabelFor(scope: string | undefined): string {

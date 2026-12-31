@@ -6,7 +6,7 @@ import type {Entry} from './importCsv';
 import {callWithPermissionRetry} from './importSave';
 import type {HighlightUpdate} from './caritahubImport';
 import catalog from './catalog.json';
-import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreId, type CentreView} from './centres';
+import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, metricValuesByCentre, rowsByCentre, scopesForView, viewLabel, type CentreId, type CentreView} from './centres';
 import {displayLabel, displayUnit} from './displayLabel';
 import {statusForCalculatedBlank, statusForMetric, statusForRecord, statusLabel} from './dataStatus';
 import {SettingsPanel} from './Settings';
@@ -199,18 +199,24 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
     if (total || importLoading) return;
     setImportLoading(true);
     try {
-      const [valueSets, narrativeSets] = await Promise.all([
-        Promise.all(centreScopes.map(scope => loadScopeRows<MetricValue>(client, year, 'metric_values','metric_id,period,value,source,remarks,updated_at,scope','metric_id','period',scope))),
-        Promise.all(centreScopes.map(scope => loadScopeRows<Narrative>(client, year, 'narrative_records','record_type,slot,fields,source,remarks,updated_at,scope','record_type','slot',scope))),
-      ]);
+      // Fetch the centres one at a time and group rows by each row's own
+      // scope. First real use (31 Dec 2026) showed the non-open centre's
+      // saved values missing from the preview when both centres were
+      // fetched in parallel and mapped by array position; sequential
+      // fetches plus scope grouping remove both failure modes, so the
+      // preview always compares against both centres' saved figures.
+      const valueRows: MetricValue[] = [];
+      const narrativeRows: Narrative[] = [];
+      for (const scope of centreScopes) {
+        valueRows.push(...await loadScopeRows<MetricValue>(client, year, 'metric_values','metric_id,period,value,source,remarks,updated_at,scope','metric_id','period',scope));
+        narrativeRows.push(...await loadScopeRows<Narrative>(client, year, 'narrative_records','record_type,slot,fields,source,remarks,updated_at,scope','record_type','slot',scope));
+      }
+      const narrativesByCentre = rowsByCentre(narrativeRows);
       setImportData({
-        savedByCentre: {
-          bukit_batok: new Map(valueSets[0].map(row => [key(row.metric_id, row.period), row])),
-          nanyang: new Map(valueSets[1].map(row => [key(row.metric_id, row.period), row])),
-        },
+        savedByCentre: metricValuesByCentre(valueRows),
         highlightsByCentre: {
-          bukit_batok: narrativeSets[0].filter(row => row.record_type === 'list_0'),
-          nanyang: narrativeSets[1].filter(row => row.record_type === 'list_0'),
+          bukit_batok: narrativesByCentre.bukit_batok.filter(row => row.record_type === 'list_0'),
+          nanyang: narrativesByCentre.nanyang.filter(row => row.record_type === 'list_0'),
         },
       });
       setImportOpen(true);
