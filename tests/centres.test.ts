@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel} from '../src/centres.ts';
+import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, metricValuesByCentre, rowsByCentre, scopesForView, viewLabel} from '../src/centres.ts';
 import {createReport, type MetricValue} from '../src/report.ts';
 
 const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
@@ -84,4 +84,25 @@ test('a centre view is unchanged by combining — it never sees the other centre
   ]);
   assert.equal(bb.result('programmes',0).value,113);
   assert.equal(bb.result('active_volunteers',0).value,448);
+});
+
+test('saved values group by each row scope, whichever centre is open', () => {
+  // Regression (31 Dec 2026 first real use): uploading a both-centres
+  // file from the Bukit Batok view showed every Nanyang figure as Add
+  // with no saved value. Grouping by row scope keeps both centres.
+  const rows = [
+    value('programmes', 9, 71, 'nanyang'),
+    value('programmes', 9, 105, 'bukit_batok'),
+    value('beneficiary_people', 0, 1983, 'nanyang'),
+    value('beneficiary_people', 0, 2696, 'bukit_batok'),
+    value('programmes', 9, 1, 'community_care'),
+  ];
+  const byCentre = metricValuesByCentre(rows);
+  assert.equal(byCentre.bukit_batok.get('programmes:9')?.value, 105);
+  assert.equal(byCentre.nanyang.get('programmes:9')?.value, 71);
+  assert.equal(byCentre.nanyang.get('beneficiary_people:0')?.value, 1983);
+  assert.equal(byCentre.bukit_batok.size, 2);
+  assert.equal(byCentre.nanyang.size, 2);
+  assert.deepEqual(rowsByCentre(rows).nanyang.map(row => row.metric_id),
+    ['programmes', 'beneficiary_people']);
 });

@@ -136,6 +136,11 @@ export type MemberAttendanceResult = {
   highlightTieAtCutoff: Record<CentreId, boolean>;
   detectedCentres: CentreId[];
   detectedRange: {first: CalendarDate; last: CalendarDate} | null;
+  /**
+   * Periods inside the detected range with no accepted rows for a centre.
+   * The zero-months confirmation is offered only when this is non-empty.
+   */
+  zeroMonthCandidates: Record<CentreId, number[]>;
   warnings: AggregationWarnings;
 };
 
@@ -143,6 +148,7 @@ export type VolunteerAttendanceResult = {
   entriesByCentre: Record<CentreId, AggregateEntry[]>;
   detectedCentres: CentreId[];
   detectedRange: {first: CalendarDate; last: CalendarDate} | null;
+  zeroMonthCandidates: Record<CentreId, number[]>;
   warnings: AggregationWarnings;
 };
 
@@ -265,6 +271,46 @@ function validPeriods(periods: Iterable<number> | undefined): Set<number> {
   return new Set([...(periods ?? [])].filter(period => Number.isInteger(period) && period >= 1 && period <= 12));
 }
 
+/**
+ * Confirmed covered periods, with future months removed: a month that
+ * has not happened yet can never be recorded as a confirmed zero, even
+ * if the caller passes it.
+ */
+function coveredPeriodsFor(
+  periods: Iterable<number> | undefined,
+  year: number,
+  today: CalendarDate,
+): Set<number> {
+  const currentFy = financialYearForDate(today);
+  const lastElapsed = year < currentFy ? 12 : year > currentFy ? 0 : periodForDate(today);
+  return new Set([...validPeriods(periods)].filter(period => period <= lastElapsed));
+}
+
+/**
+ * Periods inside the detected export range that have no accepted rows
+ * for a detected centre. Empty when every centre has rows in every
+ * month of the range — in that case no zero-months confirmation is
+ * offered. Future months are never candidates: the detected range ends
+ * at the last accepted session, and future-dated rows are excluded.
+ */
+function zeroMonthCandidates(
+  accepted: {scope: CentreId; period: number}[],
+  detectedCentres: CentreId[],
+  detectedRange: {first: CalendarDate; last: CalendarDate} | null,
+): Record<CentreId, number[]> {
+  const candidates: Record<CentreId, number[]> = {bukit_batok: [], nanyang: []};
+  if (!detectedRange) return candidates;
+  const first = periodForDate(detectedRange.first);
+  const last = periodForDate(detectedRange.last);
+  for (const scope of detectedCentres) {
+    const present = new Set(accepted.filter(row => row.scope === scope).map(row => row.period));
+    for (let period = first; period <= last; period++) {
+      if (!present.has(period)) candidates[scope].push(period);
+    }
+  }
+  return candidates;
+}
+
 type AcceptedMemberRow = {
   scope: CentreId;
   activityName: string;
@@ -348,7 +394,7 @@ export function aggregateMemberAttendance(
   const entriesByCentre = emptyEntries();
   const highlightsByCentre: Record<CentreId, HighlightCandidate[]> = {bukit_batok: [], nanyang: []};
   const highlightTieAtCutoff: Record<CentreId, boolean> = {bukit_batok: false, nanyang: false};
-  const coveredPeriods = validPeriods(options.confirmedCoveredPeriods);
+  const coveredPeriods = coveredPeriodsFor(options.confirmedCoveredPeriods, options.year, options.today);
 
   if (!available.activityName) warnings.messages.push('This export has no Activity Name column, so programme counts and highlights cannot be filled.');
   if (!available.gender) warnings.messages.push('This export has no Gender column, so gender splits cannot be filled.');
@@ -526,7 +572,8 @@ export function aggregateMemberAttendance(
     }
   }
 
-  return {entriesByCentre, highlightsByCentre, highlightTieAtCutoff, detectedCentres, detectedRange, warnings};
+  return {entriesByCentre, highlightsByCentre, highlightTieAtCutoff, detectedCentres, detectedRange,
+    zeroMonthCandidates: zeroMonthCandidates(accepted, detectedCentres, detectedRange), warnings};
 }
 
 export function aggregateVolunteerAttendance(
@@ -580,7 +627,7 @@ export function aggregateVolunteerAttendance(
   const sortedDates = accepted.map(row => row.sessionDate).sort(compareDates);
   const detectedRange = sortedDates.length ? {first: sortedDates[0], last: sortedDates[sortedDates.length - 1]} : null;
   const entriesByCentre = emptyEntries();
-  const coveredPeriods = validPeriods(options.confirmedCoveredPeriods);
+  const coveredPeriods = coveredPeriodsFor(options.confirmedCoveredPeriods, options.year, options.today);
 
   for (const scope of detectedCentres) {
     const centreRows = accepted.filter(row => row.scope === scope);
@@ -607,7 +654,8 @@ export function aggregateVolunteerAttendance(
     }
   }
 
-  return {entriesByCentre, detectedCentres, detectedRange, warnings};
+  return {entriesByCentre, detectedCentres, detectedRange,
+    zeroMonthCandidates: zeroMonthCandidates(accepted, detectedCentres, detectedRange), warnings};
 }
 
 export function aggregateVolunteerSnapshot(
@@ -763,9 +811,12 @@ export function buildCaritaPreview(
         entry,
         metric,
         previous,
-        unchanged: previous?.value === entry.value &&
-          previous.source === entry.source &&
-          previous.remarks === entry.remarks,
+        // Unchanged means the figure itself is the same. The generated
+        // source/remarks almost always differ from the saved ones (new
+        // export range), so comparing them marked every equal figure as
+        // a change to save. Equal figures are labelled Unchanged and
+        // excluded from the save count and from saving.
+        unchanged: previous !== undefined && previous.value === entry.value,
       });
     }
   }

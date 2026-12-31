@@ -13,6 +13,7 @@ import {
   type AggregateEntry,
 } from '../src/caritahubImport.ts';
 import {normaliseCaritaHubExport} from '../src/caritahubHeaders.ts';
+import {metricValuesByCentre} from '../src/centres.ts';
 import type {MetricValue} from '../src/report.ts';
 import {
   bukitBatok,
@@ -267,4 +268,84 @@ test('confirmed centre with no rows can receive explicit zeros', () => {
   });
   assert.equal(value(result.entriesByCentre.nanyang, 'active_volunteers', 12), 0);
   assert.equal(value(result.entriesByCentre.nanyang, 'volunteer_age_4_female', 12), 0);
+});
+
+test('preview compares against the non-open centre saved values too', () => {
+  // Regression (31 Dec 2026): both-centres upload from Bukit Batok view
+  // showed Nanyang old values as blank/Add. Saved rows grouped by scope
+  // must reach the preview for both centres.
+  const aggregate = aggregateMemberAttendance([
+    {centreName: bukitBatok, activityName: 'A', sessionDate: date(2026, 12, 1), memberId: 'fake-a', gender: 'Female', dateOfBirth: date(1960, 1, 1), status: 'Attended'},
+    {centreName: nanyang, activityName: 'B', sessionDate: date(2026, 12, 1), memberId: 'fake-b', gender: 'Male', dateOfBirth: date(1960, 1, 1), status: 'Attended'},
+    {centreName: nanyang, activityName: 'B', sessionDate: date(2026, 12, 2), memberId: 'fake-c', gender: 'Male', dateOfBirth: date(1960, 1, 1), status: 'Attended'},
+  ], {year: 2026, today, includeAnnualPeople: true});
+  const savedRows: MetricValue[] = [
+    {metric_id: 'beneficiary_attendance', period: 9, value: 1, source: 'Old NY source', remarks: 'Old', updated_at: '2026-12-07T00:00:00Z', scope: 'nanyang'},
+    {metric_id: 'beneficiary_attendance', period: 9, value: 1, source: 'Old BB source', remarks: 'Old', updated_at: '2026-12-07T00:00:00Z', scope: 'bukit_batok'},
+  ];
+  const preview = buildCaritaPreview(aggregate.entriesByCentre, catalog.metrics,
+    metricValuesByCentre(savedRows));
+  const ny = preview.find(row => row.scope === 'nanyang' &&
+    row.entry.metric_id === 'beneficiary_attendance' && row.entry.period === 9);
+  assert.equal(ny?.previous?.value, 1);
+  assert.equal(ny?.entry.value, 2);
+  assert.equal(ny?.entry.expected_updated_at, '2026-12-07T00:00:00Z');
+  assert.equal(ny?.unchanged, false);
+  assert.equal(initialSelectedReplacements(preview).has('nanyang:beneficiary_attendance:9'), true);
+  // Bukit Batok figure is identical; only source/remarks differ. It is
+  // Unchanged and excluded from the save selection.
+  const bb = preview.find(row => row.scope === 'bukit_batok' &&
+    row.entry.metric_id === 'beneficiary_attendance' && row.entry.period === 9);
+  assert.equal(bb?.unchanged, true);
+  assert.equal(initialSelectedReplacements(preview).has('bukit_batok:beneficiary_attendance:9'), false);
+});
+
+test('full-range both-centre export has no zero-month candidates', () => {
+  // Regression (31 Dec 2026): Apr-Dec export with rows in every month
+  // for both centres wrongly prompted the zero-months confirmation.
+  const rows = [bukitBatok, nanyang].flatMap(centreName =>
+    [4, 5, 6, 7, 8, 9, 10, 11, 12].map(month => ({
+      centreName, activityName: 'A', sessionDate: date(2026, month, 1),
+      memberId: `fake-${centreName}-${month}`, gender: 'Female',
+      dateOfBirth: date(1960, 1, 1), status: 'Attended',
+    })));
+  const result = aggregateMemberAttendance(rows, {year: 2026, today, includeAnnualPeople: true});
+  assert.deepEqual(result.zeroMonthCandidates, {bukit_batok: [], nanyang: []});
+});
+
+test('genuine gap month is a zero-month candidate for that centre only', () => {
+  const row = (centreName: string, month: number) => ({
+    centreName, activityName: 'A', sessionDate: date(2026, month, 1),
+    memberId: `fake-${centreName}-${month}`, gender: 'Female',
+    dateOfBirth: date(1960, 1, 1), status: 'Attended',
+  });
+  const result = aggregateMemberAttendance(
+    [row(bukitBatok, 4), row(bukitBatok, 6), row(nanyang, 4), row(nanyang, 5), row(nanyang, 6)],
+    {year: 2026, today, includeAnnualPeople: false});
+  assert.deepEqual(result.zeroMonthCandidates.bukit_batok, [2]);
+  assert.deepEqual(result.zeroMonthCandidates.nanyang, []);
+  // Confirming coverage zero-fills the gap month.
+  const confirmed = aggregateMemberAttendance(
+    [row(bukitBatok, 4), row(bukitBatok, 6), row(nanyang, 4), row(nanyang, 5), row(nanyang, 6)],
+    {year: 2026, today, includeAnnualPeople: false, confirmedCoveredPeriods: [1, 2, 3]});
+  assert.equal(value(confirmed.entriesByCentre.bukit_batok, 'beneficiary_attendance', 2), 0);
+});
+
+test('future months are never zero-filled', () => {
+  const rows = [{
+    centreName: bukitBatok, activityName: 'A', sessionDate: date(2026, 12, 1),
+    memberId: 'fake-a', gender: 'Female', dateOfBirth: date(1960, 1, 1), status: 'Attended',
+  }];
+  const result = aggregateMemberAttendance(rows, {
+    year: 2026, today, includeAnnualPeople: false,
+    confirmedCoveredPeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  });
+  const periods = result.entriesByCentre.bukit_batok.map(entry => entry.period);
+  assert.equal(Math.max(...periods), 9);
+  assert.deepEqual(result.zeroMonthCandidates.bukit_batok, []);
+  const hours = aggregateVolunteerAttendance(
+    [{centreName: nanyang, sessionDate: date(2026, 12, 1), hours: 2, status: 'Attended'}],
+    {year: 2026, today, confirmedCoveredPeriods: [9, 10, 11, 12]});
+  assert.deepEqual(hours.entriesByCentre.nanyang.map(entry => entry.period), [9]);
+  assert.deepEqual(hours.zeroMonthCandidates, {bukit_batok: [], nanyang: []});
 });
