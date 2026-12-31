@@ -126,6 +126,31 @@ export function display(metric: Metric, value: number | null) {
 
 export const hasChartData = (values: (number | null)[]) => values.some(value => value !== null);
 
+// Calendar label for a financial-year period: period 1 is April of the
+// FY's starting year, periods 10-12 are January-March of the next year.
+// Used in the period selector and context bar so staff never have to
+// work out which calendar year a month belongs to.
+export function periodCalendarLabel(year: number, period: number): string {
+  if (!period) return 'Full year';
+  return months[period - 1] + ' ' + (period <= 9 ? year : year + 1);
+}
+
+// One-line takeaway for the monthly programmes chart: the total across
+// months with data and the peak month. Null when nothing is recorded.
+export function chartSummary(values: (number | null)[]): string | null {
+  let total = 0;
+  let peak = -1;
+  let peakValue = -Infinity;
+  values.forEach((value, i) => {
+    if (value === null) return;
+    total += value;
+    if (value > peakValue) { peakValue = value; peak = i; }
+  });
+  if (peak < 0) return null;
+  return total.toLocaleString('en-SG') + ' programmes in the months recorded · peak ' +
+    months[peak] + ' (' + peakValue.toLocaleString('en-SG') + ')';
+}
+
 export function csv(rows: (string | number | null)[][]) {
   return '\uFEFF' + rows.map(row => row.map(cell => {
     let value = String(cell ?? '');

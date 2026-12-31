@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createReport,csv,display,financialYearProgress,genderGap,hasChartData,isCurrentFinancialYear,snapshotLabel,yearProgressNote,type MetricValue} from '../src/report.ts';
+import {createReport,csv,display,chartSummary,financialYearProgress,genderGap,hasChartData,periodCalendarLabel,isCurrentFinancialYear,snapshotLabel,yearProgressNote,type MetricValue} from '../src/report.ts';
 const catalog = JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
 const metric = (metric_id: string, period: number, value: number | null): MetricValue =>
   ({metric_id,period,value,source:'Test evidence',remarks:'',updated_at:''});
@@ -151,3 +151,17 @@ test('the chart empty state gives way to real observations, including zero', () 
   assert.equal(hasChartData([null,0,null]),true);
 });
 
+
+test('period labels carry the calendar year across the financial year', () => {
+  assert.equal(periodCalendarLabel(2026, 0), 'Full year');
+  assert.equal(periodCalendarLabel(2026, 1), 'Apr 2026');
+  assert.equal(periodCalendarLabel(2026, 9), 'Dec 2026');
+  assert.equal(periodCalendarLabel(2026, 10), 'Jan 2027');
+  assert.equal(periodCalendarLabel(2026, 12), 'Mar 2027');
+});
+
+test('chart summary totals recorded months and names the peak', () => {
+  assert.equal(chartSummary([10, null, 25, 25]), '60 programmes in the months recorded · peak Jun (25)');
+  assert.equal(chartSummary([null, null]), null);
+  assert.equal(chartSummary([0]), '0 programmes in the months recorded · peak Apr (0)');
+});

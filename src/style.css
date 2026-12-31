@@ -9,7 +9,7 @@
   --ink: #17342e;
   --ink-strong: #0f2a24;
   --muted: #4c6a5f;
-  --faint: #6b857a;
+  --faint: #5f766b;
   --bg: #f3f7f4;
   --surface: #fff;
   --surface-soft: #edf5ef;
@@ -57,8 +57,10 @@ body { margin: 0 }
    working. */
 html, body { overflow-x: clip }
 h1, h2, p { margin: 0 }
-h1 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -.03em; margin: .26rem 0 var(--space-2) }
-h2 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -.01em }
+h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.03em; margin: .26rem 0 var(--space-2) }
+h2 { font-size: 1.35rem; line-height: 1.3; letter-spacing: -.01em }
+h3 { font-size: 1.05rem; line-height: 1.35; margin: 0 }
+h4 { font-size: .92rem; line-height: 1.35; margin: 0 }
 p + p { margin-top: .55rem }
 
 /* ---------- Controls ---------- */
@@ -197,7 +199,6 @@ nav button {
   font-size: .95rem;
   line-height: 1.25;
   padding: .65rem .75rem;
-  white-space: nowrap;
   position: relative;
 }
 nav button:hover { background: var(--surface-soft) }
@@ -229,7 +230,7 @@ nav .selected::before {
 .nav-icon svg { width: 18px; height: 18px }
 nav button.selected .nav-icon { color: var(--green-deep) }
 /* Long labels ellipsize instead of overflowing the nav or wrapping. */
-.nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.nav-label { flex: 1; min-width: 0; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .nav-count { flex: none; font-size: .8rem; font-weight: 650; color: var(--muted) }
 nav button.selected .nav-count { color: var(--green-deep) }
 /* `min-width: 0` is the overflow fix for the content column: grid
@@ -241,24 +242,53 @@ main { width: 100%; max-width: 1540px; margin: 0 auto; padding: clamp(1rem, 3vw,
 .report-intro > div:first-child { min-width: 0 }
 .report-intro button { flex: none }
 .eyebrow { font-size: .875rem; font-weight: 700; color: var(--green) }
-.toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: .85rem; margin: 1.3rem 0 1.4rem }
-.toolbar label { min-width: 130px }
-.toolbar .ghost { flex: none }
+.print-header { display: none }
+/* Sticky context bar: FY / period / centre stay visible while a long
+   section scrolls, so figures are never read against the wrong context. */
+.context-bar {
+  position: sticky; top: 0; z-index: 6;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow);
+  padding: .8rem 1rem; margin: 1.3rem 0 1rem;
+  display: grid; gap: .65rem;
+}
+.context-summary { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; color: var(--muted); font-size: .95rem }
+.context-summary strong { color: var(--ink-strong); font-size: 1.05rem }
+.context-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .85rem }
+.context-controls label { min-width: 150px }
+.context-controls .ghost { flex: none }
+.centre-switch { display: flex; border: 1px solid #adc7bb; border-radius: var(--radius); overflow: hidden; flex: none }
+.centre-switch button { border: 0; border-radius: 0; min-height: 42px; background: var(--surface) }
+.centre-switch button + button { border-left: 1px solid var(--line) }
+.centre-switch button.selected { background: var(--green); color: var(--surface) }
+.context-warning { color: var(--amber); font-size: .92rem }
+.status-panel {
+  background: #f9fcf9; border: 1px solid var(--line); border-left: 4px solid #5d967b;
+  border-radius: var(--radius-sm); padding: .75rem .95rem; margin: .85rem 0;
+  display: grid; gap: .45rem;
+}
+.status-panel p { margin: 0 }
+.how-to-read summary { font-weight: 650; color: var(--green-deep) }
+.how-to-read p { margin-top: .45rem; color: var(--muted) }
+.notice--success { border-left-color: var(--green); background: var(--green-soft) }
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 1.15rem;
+  padding: 1.25rem;
   min-width: 0;
   box-shadow: var(--shadow);
 }
 
 /* ---------- Overview ---------- */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: .75rem; margin-bottom: 1rem }
+.kpi-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem }
+.kpi-group { display: grid; gap: .75rem; align-content: start; min-width: 0 }
+.kpi-group-label { font-size: .82rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--faint) }
 .kpi { display: flex; flex-direction: column; gap: .3rem; border-top: 3px solid var(--green-bright) }
-.kpi h2 { font-size: .9rem; line-height: 1.35 }
-.kpi strong { font-size: 1.9rem; letter-spacing: -.04em; color: #155c49; margin-top: auto; overflow-wrap: break-word }
-.kpi small { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem }
+.kpi h3 { font-size: .92rem; line-height: 1.35; color: var(--muted); font-weight: 650 }
+.kpi strong { font-size: clamp(2rem, 2.4vw, 2.5rem); line-height: 1.05; letter-spacing: -.04em; color: #155c49; margin-top: auto; overflow-wrap: break-word; font-variant-numeric: tabular-nums }
+.kpi small { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem; min-height: 1.2em }
+.kpi-caption { color: var(--faint) }
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem }
 .card > p { margin-top: .45rem }
 .coverage { margin-top: .7rem }
@@ -292,7 +322,11 @@ progress::-moz-progress-bar { background: var(--green-bright); border-radius: 10
 }
 .empty-state p { margin: 0 }
 .empty-state p + p { margin-top: .35rem }
-.chart { height: 180px; display: flex; align-items: end; gap: .15rem; overflow: auto; margin-top: 1rem }
+.chart-context { font-size: .9rem }
+.chart-takeaway { font-weight: 650; color: var(--green-deep); font-variant-numeric: tabular-nums }
+.chart { height: 180px; display: flex; align-items: end; gap: .15rem; overflow: auto; margin-top: 1rem; border-bottom: 2px solid var(--line); padding-bottom: .35rem }
+.chart-value { color: var(--faint); font-variant-numeric: tabular-nums }
+.chart-value--strong { color: var(--green-deep); font-weight: 700; font-size: .85rem }
 .chart > div { flex: 1; min-width: 34px; display: grid; justify-items: center; align-content: end; gap: .2rem; font-size: .77rem; padding: .15rem }
 .chart .highlight { background: var(--green-soft); border-radius: 5px }
 .chart i { width: 70%; max-width: 25px; background: var(--green-bright); border-radius: 4px 4px 0 0 }
@@ -300,7 +334,7 @@ progress::-moz-progress-bar { background: var(--green-bright); border-radius: 10
 .chart small { font-size: .8rem }
 
 /* ---------- Sections ---------- */
-.section-card { margin: 1rem 0 }
+.section-card { margin: 1.25rem 0 }
 .search { max-width: 340px; margin-top: 1rem }
 .notice {
   background: #f9fcf9;
@@ -312,7 +346,7 @@ progress::-moz-progress-bar { background: var(--green-bright); border-radius: 10
 }
 .table-wrap { overflow: auto; margin-top: .7rem; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0 }
 .table-wrap table { min-width: 620px }
-table { width: 100%; border-collapse: collapse; font-size: .9rem }
+table { width: 100%; border-collapse: collapse; font-size: .92rem }
 th, td { text-align: left; padding: .68rem .55rem; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: break-word }
 thead th {
   background: var(--surface-soft);
@@ -321,7 +355,12 @@ thead th {
   top: 0;
   z-index: 1;
 }
-tbody th { width: 34%; font-weight: 650 }
+tbody th { font-weight: 650 }
+.col-field { width: 30% }
+.col-value { width: 14% }
+.col-coverage { width: 1%; white-space: nowrap }
+.col-source { width: auto }
+.col-action { width: 7.5rem }
 tbody th small { display: block; font-weight: 400; color: var(--muted); margin-top: .15rem }
 /* The Coverage cell must not wrap ("Partial 9/12" on one line). This is
    scoped to the cell's class, not its position: the Coverage column is
@@ -332,7 +371,7 @@ tbody th small { display: block; font-weight: 400; color: var(--muted); margin-t
 .section-card tbody td.coverage { white-space: nowrap }
 td small, th small { display: block; font-weight: 400 }
 td.number, th.number { text-align: right; font-variant-numeric: tabular-nums }
-td.number { width: 11%; min-width: 4.5rem; font-weight: 650 }
+td.number { min-width: 4.5rem; font-weight: 700; font-size: 1rem }
 tr.row-calculated { background: var(--surface-warm) }
 tr.row-calculated td.number { color: var(--muted) }
 /* Allowed to wrap: as a nowrap cell it forced the Action column
@@ -347,6 +386,52 @@ tr.row-calculated td.number { color: var(--muted) }
 dl { margin: .25rem 0 .75rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: .75rem }
 dt { font-weight: 650; font-size: .875rem }
 dd { margin: 0; white-space: pre-wrap; overflow-wrap: break-word }
+
+/* ---------- Find a figure + group jumps ---------- */
+.find-figure { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin-top: 1rem }
+.find-figure .search { margin-top: 0; flex: 1 1 260px }
+.group-jumps { display: flex; flex-wrap: wrap; gap: .45rem; margin: .85rem 0 .25rem }
+.jump-chip { min-height: 0; padding: .4rem .7rem; border-radius: var(--radius-pill); font-size: .88rem }
+.group-section { scroll-margin-top: 9rem }
+.monthly-sources summary { font-weight: 600; color: var(--green-deep) }
+.monthly-source { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .6rem; margin-top: .4rem }
+.monthly-source strong { white-space: nowrap }
+.badge--calculated { background: #eef2ef; color: #5a6f66; border-color: #d5e0da; margin-left: .5rem; font-size: .72rem }
+.status-pill { display: table; margin: .35rem 0 0 auto }
+tbody tr:hover { background: #f4f9f6 }
+tr.row-calculated:hover { background: var(--surface-soft) }
+
+/* ---------- Annual records / highlights ---------- */
+.record summary { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem }
+.record-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.highlight-card { display: grid; gap: .7rem }
+.highlight-head { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap }
+.highlight-head h3 { flex: 1; min-width: 0 }
+.highlight-rank {
+  display: grid; place-items: center; flex: none; width: 2rem; height: 2rem;
+  border-radius: 50%; background: var(--surface-tint); color: var(--green-deep); font-weight: 750;
+}
+.highlight-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 }
+.highlight-metrics dd { font-weight: 700; font-variant-numeric: tabular-nums }
+.highlight-prose p { max-width: 72ch; margin-top: .2rem }
+.record-provenance { font-size: .875rem }
+.highlight-card > button, .record-entry > button { justify-self: start }
+
+/* ---------- Loading skeletons ---------- */
+.skeleton-wrap { display: grid; gap: 1rem }
+.skeleton-text { color: var(--muted); font-weight: 600 }
+.skeleton-card { min-height: 8.5rem }
+.skeleton-table { display: grid; gap: .8rem }
+.skeleton-line { display: block; height: 1rem; border-radius: 5px; background: linear-gradient(90deg, var(--line-soft), var(--surface-soft), var(--line-soft)); background-size: 200% 100%; animation: skeleton-pulse 1.4s ease-in-out infinite }
+.skeleton-line--short { width: 55% }
+.skeleton-line--value { width: 70%; height: 2.2rem; margin-top: auto }
+@keyframes skeleton-pulse { 0% { background-position: 100% 0 } 100% { background-position: -100% 0 } }
+@media (prefers-reduced-motion: reduce) { .skeleton-line { animation: none } }
+
+/* ---------- Settings ---------- */
+.checkbox-row { display: flex; align-items: center; gap: .6rem; font-size: 1rem }
+.checkbox-row input { width: auto; flex: none }
+.settings-actions button { margin: 0 .4rem .4rem 0 }
 
 /* ---------- Auth / dialogs ---------- */
 .auth-shell {
@@ -380,9 +465,20 @@ dialog::backdrop { background: #0e3029aa }
 .dialog-actions { display: flex; justify-content: end; gap: .6rem }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 1000px) {
+@media (max-width: 1280px) {
   .overview-grid { grid-template-columns: 1fr }
+}
+@media (max-width: 1100px) {
+  .context-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .centre-switch { grid-column: 1 / -1 }
+  .centre-switch button { flex: 1 }
+  .chart > div { min-width: 24px }
   .table-wrap table { min-width: 560px }
+  .record-grid { grid-template-columns: 1fr }
+}
+@media (max-width: 1000px) {
+  .kpi-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem }
+  .kpi { padding: .9rem }
 }
 @media (max-width: 750px) {
   .layout { display: block }
@@ -395,17 +491,33 @@ dialog::backdrop { background: #0e3029aa }
   .report-actions { flex-wrap: wrap }
   .role { display: none }
   .brand small { white-space: normal }
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .kpi-groups { grid-template-columns: 1fr }
+  .kpi-group { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .kpi-group-label { grid-column: 1 / -1 }
   .kpi { padding: .8rem }
-  .toolbar label { min-width: 0; flex: 1 }
-  .toolbar .ghost { flex-basis: 100% }
+  .context-bar { position: static }
+  .context-controls { grid-template-columns: 1fr }
+  .highlight-metrics { grid-template-columns: 1fr }
+  nav button { white-space: nowrap }
+  .nav-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .table-wrap table { min-width: 560px }
 }
 @media print {
-  .site-header, nav, .toolbar, button, .search { display: none }
+  .site-header, nav, .context-bar, .status-panel, .group-jumps, .find-figure,
+  button, .search, .report-actions, dialog { display: none !important }
   .layout { display: block }
-  main { padding: 0 }
-  .card { break-inside: avoid; box-shadow: none }
+  main { padding: 0; max-width: none }
+  .print-header { display: grid; gap: .2rem; margin-bottom: 1rem; padding-bottom: .6rem; border-bottom: 2px solid var(--green) }
+  .print-header span { color: var(--muted); font-size: .9rem }
+  .card { box-shadow: none }
+  .kpi, .highlight-card, .record-entry { break-inside: avoid }
+  .kpi-groups { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .overview-grid { grid-template-columns: 1fr }
+  .table-wrap { overflow: visible; border: 0 }
+  .table-wrap table { min-width: 0; font-size: .8rem }
+  thead { display: table-header-group }
+  .col-action, .import-col-action { display: none }
+  tr { break-inside: avoid }
   body { background: var(--surface) }
 }
 
@@ -417,7 +529,15 @@ dialog::backdrop { background: #0e3029aa }
 .import-dialog { width: min(94vw, 920px) }
 .import-dialog > p, .import-controls, .import-dialog .dialog-actions { margin-top: .85rem }
 .import-preview { max-height: 46vh }
-.import-preview td:nth-child(4) { width: auto }
+.import-col-field { width: 28% }
+.import-col-value { width: 22%; font-variant-numeric: tabular-nums }
+.import-col-change { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums }
+.import-col-action { width: 11rem }
+.import-dialog-actions {
+  position: sticky; bottom: -1.25rem; z-index: 2;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: .8rem 0 .25rem; margin-top: 1rem;
+}
 .import-replace { display: flex; align-items: center; gap: .45rem; min-width: 150px }
 .import-replace input { width: auto }
 

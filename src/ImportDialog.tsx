@@ -481,7 +481,7 @@ export function ImportDialog({
             <div className="table-wrap import-preview" tabIndex={0} aria-label="Import preview">
               <table>
                 <thead><tr>
-                  <th>Field and period</th><th>Saved</th><th>New</th><th>Change</th><th>Action</th>
+                  <th className="import-col-field">Field and period</th><th className="import-col-value">Saved</th><th className="import-col-value">New</th><th className="import-col-change">Change</th><th className="import-col-action">Action</th>
                 </tr></thead>
                 <tbody>
                   {centreScopes.filter(centre => previewRows.some(row => row.scope === centre))
@@ -503,15 +503,15 @@ export function ImportDialog({
                               const periodLabel = type === 'volunteers' ? 'Snapshot'
                                 : entry.period ? months[entry.period - 1] : 'Annual';
                               return <tr key={id}>
-                                <th scope="row">{displayLabel(metric.label, metric.id)}
+                                <th scope="row" className="import-col-field">{displayLabel(metric.label, metric.id)}
                                   <small>{periodLabel} · {displayUnit(metric.unit, metric.id)}</small></th>
-                                <td>{display(metric, previous?.value ?? null)}
+                                <td className="import-col-value">{display(metric, previous?.value ?? null)}
                                   {previous && <><small>{previous.source}</small>
                                     <small>{previous.remarks}</small></>}</td>
-                                <td>{display(metric, entry.value)}
+                                <td className="import-col-value">{display(metric, entry.value)}
                                   <small>{entry.source}</small><small>{entry.remarks}</small></td>
-                                <td className="nowrap">{formatDelta(metric, previous, entry.value)}</td>
-                                <td>{unchanged ? 'Unchanged' : savedCentres.has(centre) ? 'Saved' :
+                                <td className="nowrap import-col-change">{formatDelta(metric, previous, entry.value)}</td>
+                                <td className="import-col-action">{unchanged ? 'Unchanged' : savedCentres.has(centre) ? 'Saved' :
                                   !previous ? 'Add' :
                                   <label className="import-replace">
                                     <input type="checkbox" disabled={busy}
@@ -580,19 +580,19 @@ export function ImportDialog({
         {preview.rows.length > 0 && <div className="table-wrap import-preview" tabIndex={0}
           aria-label="Import preview">
           <table><thead><tr>
-            <th>Field and period</th><th>Saved</th><th>Incoming</th><th>Action</th>
+            <th className="import-col-field">Field and period</th><th className="import-col-value">Saved</th><th className="import-col-value">Incoming</th><th className="import-col-action">Action</th>
           </tr></thead>
             <tbody>{preview.rows.map(({entry, metric, previous, unchanged}) => {
               const id = key(entry.metric_id, entry.period);
               return <tr key={id}>
-                <th scope="row">{displayLabel(metric.label, metric.id)}
+                <th scope="row" className="import-col-field">{displayLabel(metric.label, metric.id)}
                   <small>{metric.section} · {entry.period ? months[entry.period - 1] : 'Annual'} ·{' '}
                     {displayUnit(metric.unit, metric.id)}</small></th>
-                <td>{display(metric, previous?.value ?? null)}
+                <td className="import-col-value">{display(metric, previous?.value ?? null)}
                   <small>{previous?.source}</small><small>{previous?.remarks}</small></td>
-                <td>{display(metric, entry.value)}
+                <td className="import-col-value">{display(metric, entry.value)}
                   <small>{entry.source}</small><small>{entry.remarks}</small></td>
-                <td>{unchanged ? 'Unchanged' : !previous ? 'Add' :
+                <td className="import-col-action">{unchanged ? 'Unchanged' : !previous ? 'Add' :
                   <label className="import-replace">
                     <input type="checkbox" disabled={busy} checked={selected.has(id)}
                       onChange={event => {
@@ -608,7 +608,7 @@ export function ImportDialog({
       </>}
     </>}
 
-    <div className="dialog-actions">
+    <div className="dialog-actions import-dialog-actions">
       <button disabled={busy} onClick={close}>Close</button>
       {mode === 'caritahub'
         ? <button className="primary" disabled={!canSaveCarita} onClick={() => { void submitCarita(); }}>
