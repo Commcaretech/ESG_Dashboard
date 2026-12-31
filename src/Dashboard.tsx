@@ -3,8 +3,10 @@ import type {ReportingClient} from './neon';
 import {Brand} from './Brand';
 import {ImportDialog, downloadCsv} from './ImportDialog';
 import type {Entry} from './importCsv';
+import {callWithPermissionRetry} from './importSave';
+import type {HighlightUpdate} from './caritahubImport';
 import catalog from './catalog.json';
-import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreView} from './centres';
+import {centreLabelFor, centreLabels, centreScopes, combineMetricValues, isTotalView, scopesForView, viewLabel, type CentreId, type CentreView} from './centres';
 import {displayLabel, displayUnit} from './displayLabel';
 import {statusForCalculatedBlank, statusForMetric, statusForRecord, statusLabel} from './dataStatus';
 import {SettingsPanel} from './Settings';
@@ -60,22 +62,23 @@ type Edit = {metric: Metric; period: number} | {definition: RecordDefinition; sl
 // A centre view reads its own scope. The Total view reads both centre
 // scopes and combines the metric values in code (combineMetricValues);
 // narrative records stay per-centre and are shown labelled instead.
-async function loadReport(client: ReportingClient, year: number, view: CentreView): Promise<Report> {
-  async function rows<T>(table: string, columns: string, id: string, period: string, scope: string) {
-    const result: T[] = [];
-    const size = 500;
-    for (let offset = 0;; offset += size) {
-      const {data, error} = await client.from(table).select(columns).eq('year', year)
-        .eq('scope', scope).order(id).order(period).range(offset, offset + size - 1);
-      if (error) throw error;
-      result.push(...((data ?? []) as T[]));
-      if ((data?.length ?? 0) < size) return result;
-    }
+async function loadScopeRows<T>(client: ReportingClient, year: number, table: string, columns: string, id: string, period: string, scope: string) {
+  const result: T[] = [];
+  const size = 500;
+  for (let offset = 0;; offset += size) {
+    const {data, error} = await client.from(table).select(columns).eq('year', year)
+      .eq('scope', scope).order(id).order(period).range(offset, offset + size - 1);
+    if (error) throw error;
+    result.push(...((data ?? []) as T[]));
+    if ((data?.length ?? 0) < size) return result;
   }
+}
+
+async function loadReport(client: ReportingClient, year: number, view: CentreView): Promise<Report> {
   const scopes = scopesForView(view);
   const [valueSets, narrativeSets] = await Promise.all([
-    Promise.all(scopes.map(scope => rows<MetricValue>('metric_values','metric_id,period,value,source,remarks,updated_at,scope','metric_id','period',scope))),
-    Promise.all(scopes.map(scope => rows<Narrative>('narrative_records','record_type,slot,fields,source,remarks,updated_at,scope','record_type','slot',scope))),
+    Promise.all(scopes.map(scope => loadScopeRows<MetricValue>(client, year, 'metric_values','metric_id,period,value,source,remarks,updated_at,scope','metric_id','period',scope))),
+    Promise.all(scopes.map(scope => loadScopeRows<Narrative>(client, year, 'narrative_records','record_type,slot,fields,source,remarks,updated_at,scope','record_type','slot',scope))),
   ]);
   const values = isTotalView(view) ? combineMetricValues(valueSets.flat()) : valueSets.flat();
   return {year, centre: view, values, narratives: narrativeSets.flat()};
@@ -102,6 +105,14 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
   const [error, setError] = useState(false);
   const [edit, setEdit] = useState<Edit>();
   const [importOpen, setImportOpen] = useState(false);
+  const [importLoading, setImportLoading] = useState(false);
+  // Saved values for both centres, loaded when the import dialog opens:
+  // a CaritaHub file may contain both centres, so the preview needs each
+  // centre's saved figures, not just the centre being viewed.
+  const [importData, setImportData] = useState<{
+    savedByCentre: Record<CentreId, Map<string, MetricValue>>;
+    highlightsByCentre: Record<CentreId, Narrative[]>;
+  }>();
   const [navCollapsed, setNavCollapsed] = useState(false);
   // Coverage counts (Partial 9/12, 97/223, …) are hidden by default and
   // shown only when an admin turns them on in Settings. Like the centre
@@ -184,18 +195,76 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
     downloadCsv(csv(rows),'ESGHub-FY' + year + '-' + centre + '-' + periodLabel.replaceAll(' ','-') + '.csv');
   }
 
-  async function saveImport(entries: Entry[]) {
-    // Imports write to one centre's scope; the Total view adds both
-    // centres together and cannot take an import. The dialog cannot open
-    // in the Total view, so this is a backstop, not a path staff can reach.
-    if (total) throw new Error('Choose a centre to import data — the Total view adds both centres together.');
-    const {data, error} = await client.rpc('import_metric_values', {report_year:year, version:catalog.version, scope:centre, entries});
+  async function openImport() {
+    if (total || importLoading) return;
+    setImportLoading(true);
+    try {
+      const [valueSets, narrativeSets] = await Promise.all([
+        Promise.all(centreScopes.map(scope => loadScopeRows<MetricValue>(client, year, 'metric_values','metric_id,period,value,source,remarks,updated_at,scope','metric_id','period',scope))),
+        Promise.all(centreScopes.map(scope => loadScopeRows<Narrative>(client, year, 'narrative_records','record_type,slot,fields,source,remarks,updated_at,scope','record_type','slot',scope))),
+      ]);
+      setImportData({
+        savedByCentre: {
+          bukit_batok: new Map(valueSets[0].map(row => [key(row.metric_id, row.period), row])),
+          nanyang: new Map(valueSets[1].map(row => [key(row.metric_id, row.period), row])),
+        },
+        highlightsByCentre: {
+          bukit_batok: narrativeSets[0].filter(row => row.record_type === 'list_0'),
+          nanyang: narrativeSets[1].filter(row => row.record_type === 'list_0'),
+        },
+      });
+      setImportOpen(true);
+    } catch {
+      setNotice('The import window could not be opened. Check your connection and try again.');
+    } finally {
+      setImportLoading(false);
+    }
+  }
+
+  // One import RPC per centre. The parameter is named `scope` in the
+  // live database — do not rename it. A first-save 42501 is retried once
+  // automatically (see importSave.ts).
+  async function rpcImport(scope: CentreId, entries: Entry[]): Promise<number> {
+    const {data, error} = await callWithPermissionRetry(async () =>
+      client.rpc('import_metric_values', {report_year: year, version: catalog.version, scope, entries}));
     if (error?.code === '40001' || error?.code === '23505') throw new Error('A saved entry changed during review. Close this window, reload the report and preview the file again.');
     if (error) throw new Error(`Import could not be saved${errorDetail(error)}. Confirm your editor access and that the CSV import migration is installed.`);
+    return typeof data === 'number' ? data : entries.length;
+  }
+
+  async function saveTemplate(entries: Entry[]) {
+    // Template imports write to the centre being viewed; the Total view
+    // adds both centres together and cannot take an import. The dialog
+    // cannot open in the Total view, so this is a backstop.
+    if (total) throw new Error('Choose a centre to import data — the Total view adds both centres together.');
+    const savedCount = await rpcImport(centre as CentreId, entries);
+    finishImport(savedCount + (savedCount === 1 ? ' entry imported.' : ' entries imported.'));
+  }
+
+  async function saveHighlights(scope: CentreId, updates: HighlightUpdate[]) {
+    for (const update of updates) {
+      const identity = {year, scope, catalog_version: catalog.version, record_type: 'list_0', slot: update.slot};
+      const body = {fields: update.fields, source: update.source, remarks: update.remarks};
+      const response = update.previous
+        ? await client.from('narrative_records').update(body).match(identity)
+          .eq('updated_at', update.previous.updated_at).select('updated_at').maybeSingle()
+        : await client.from('narrative_records').insert({...identity, ...body})
+          .select('updated_at').single();
+      if (response.error?.code === '23505' || (!response.error && !response.data)) {
+        throw new Error(`Programme highlight ${update.slot} changed during review. Reload the report and preview the file again.`);
+      }
+      if (response.error) {
+        throw new Error(`Programme highlight ${update.slot} could not be saved${errorDetail(response.error)}.`);
+      }
+    }
+  }
+
+  function finishImport(message: string) {
     setImportOpen(false);
+    setImportData(undefined);
     setData(undefined);
-    setNotice(data + (data === 1 ? ' entry imported.' : ' entries imported.'));
-    setAttempt(n => n+1);
+    setNotice(message);
+    setAttempt(n => n + 1);
   }
 
   async function save(target: Edit, body: Record<string, unknown>, previous?: Provenance) {
@@ -279,7 +348,7 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
             <h1>{page === 'Overview' ? 'Reporting overview' : page}</h1>
             <p className="muted">{page === 'Overview' ? 'Review available ESG figures and identify gaps in the FY report.' : page === 'Volunteers' ? volunteerSubtitle(year, now) : sectionSubtitles[page] ?? 'Review workbook fields and their supporting sources.'}</p></div>
           <div className="report-actions">
-            {canEdit && <button className="primary" disabled={!ready || total} title={total ? 'Choose a centre to import data' : undefined} onClick={() => setImportOpen(true)}>Import data</button>}
+            {canEdit && <button className="primary" disabled={!ready || total || importLoading} title={total ? 'Choose a centre to import data' : undefined} onClick={() => {void openImport();}}>{importLoading ? 'Loading…' : 'Import data'}</button>}
             <button disabled={!ready} onClick={exportReport}>Export CSV</button>
           </div>
         </section>
@@ -393,8 +462,13 @@ export function Dashboard({client, isAdmin, canEdit, notify, signOut}: {client: 
     </div>
     {edit && <Editor target={edit} close={() => setEdit(undefined)} save={save}
       previous={'metric' in edit ? report.values.get(key(edit.metric.id,edit.period)) : narrativeIndex.get(key(edit.definition.id,edit.slot))}/>}
-    {importOpen && canEdit && <ImportDialog metrics={metrics} templateMetrics={visible.length ? visible : metrics}
-      year={year} period={period} scope={centre} saved={report.values} close={() => setImportOpen(false)} save={saveImport}/>}
+    {importOpen && canEdit && importData && <ImportDialog metrics={metrics} templateMetrics={visible.length ? visible : metrics}
+      year={year} period={period} scope={centre as CentreId}
+      savedByCentre={importData.savedByCentre} highlightsByCentre={importData.highlightsByCentre}
+      currentFinancialYear={progress.year}
+      close={() => {setImportOpen(false); setImportData(undefined);}}
+      saveTemplate={saveTemplate} saveCentre={rpcImport} saveHighlights={saveHighlights}
+      finish={finishImport}/>}
   </>;
 }
 

@@ -12,7 +12,7 @@ export function importTemplate(metrics: Metric[], year: number, period: number, 
   })]);
 }
 
-function parse(text: string) {
+export function parseCsvRows(text: string) {
   const rows: string[][] = [];
   let row: string[] = [], field = '', state: 'plain'|'quoted'|'closed' = 'plain';
   text = text.replace(/^\uFEFF/, '');
@@ -46,7 +46,7 @@ function parse(text: string) {
 }
 
 export function previewImport(text:string, metrics:Metric[], year:number, scope:string, saved:Map<string,MetricValue>) {
-  const [columns,...records] = parse(text);
+  const [columns,...records] = parseCsvRows(text);
   const errors: string[] = [];
   const rows: Preview[] = [];
   const seen = new Set<string>();
