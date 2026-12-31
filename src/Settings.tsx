@@ -116,7 +116,7 @@ export function SettingsPanel({client, notify, showCoverage, onShowCoverage}: {c
   if (!accounts) return <div className="empty-state" role="status"><p>Loading accounts…</p></div>;
   return <>
     <section className="card section-card"><h2>Display</h2>
-      <label><input type="checkbox" checked={showCoverage} onChange={event => onShowCoverage(event.target.checked)}/> Show coverage counts</label>
+      <label className="checkbox-row"><input type="checkbox" checked={showCoverage} onChange={event => onShowCoverage(event.target.checked)}/><span>Show coverage counts</span></label>
       <p className="muted">Coverage counts — Partial 9/12, Reported, 97/223 — appear beside figures, on the overview cards and in the sidebar. They are hidden by default; turn them on to see how much of the report is recorded. The setting resets to hidden when the page is reloaded.</p>
     </section>
     <section className="card section-card"><h2>Create an account</h2>
@@ -140,7 +140,7 @@ export function SettingsPanel({client, notify, showCoverage, onShowCoverage}: {c
     {notice && <p className="notice" role="status">{notice}</p>}
     {!accounts.length ? <div className="empty-state" role="status"><p>No accounts yet.</p></div> : <section className="card section-card">
       <div className="table-wrap"><table><thead><tr>
-        <th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th>
+        <th className="col-field">Name</th><th className="col-source">Email</th><th className="col-coverage">Role</th><th className="col-coverage">Status</th><th className="col-action">Action</th>
       </tr></thead><tbody>
         {accounts.map(account => {
           const isSelf = account.user_id === currentUserId;
@@ -148,9 +148,9 @@ export function SettingsPanel({client, notify, showCoverage, onShowCoverage}: {c
           return <tr key={account.user_id}>
             <th scope="row">{displayName}{isSelf && <span className="badge badge--reported"> You</span>}</th>
             <td>{account.email ?? 'No email recorded'}</td>
-            <td>{roleLabel(account.role)}</td>
-            <td>{accountStatus(account.role)}{account.role === 'pending' && account.invited_role && <><br/><small className="muted">{invitedRoleLabel(account.invited_role)}</small></>}</td>
-            <td>{accountActions(account.role, isSelf).map(action => action === 'remove'
+            <td><span className="badge badge--centre">{roleLabel(account.role)}</span></td>
+            <td><span className={'badge ' + (account.role === 'pending' ? 'badge--partial' : 'badge--reported')}>{accountStatus(account.role)}</span>{account.role === 'pending' && account.invited_role && <><br/><small className="muted">{invitedRoleLabel(account.invited_role)}</small></>}</td>
+            <td className="settings-actions">{accountActions(account.role, isSelf).map(action => action === 'remove'
               ? confirmingId === account.user_id
                 ? <span key={action}><button disabled={busyId === account.user_id} onClick={() => void remove(account)}>Confirm remove</button>{' '}
                   <button className="ghost" onClick={() => setConfirmingId('')}>Cancel</button></span>
